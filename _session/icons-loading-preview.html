@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Значки и загрузка</title>
+<style>
+  :root { --ink: #171a20; --mute: #6b6d72; --icon: #a2a2a6; }
+  body { margin: 0; padding: 28px 16px; background: linear-gradient(#ffffff, #ececee); font-family: "Segoe UI", sans-serif; color: var(--ink); }
+  h2 { font-weight: 500; font-size: 18px; margin: 0 0 6px; }
+  p { margin: 0 0 16px; color: var(--mute); font-size: 14px; }
+  .row { display: flex; flex-wrap: wrap; gap: 30px; margin-bottom: 36px; align-items: flex-end; }
+  figure { margin: 0; text-align: center; font-size: 13px; color: var(--mute); }
+  figure svg { display: block; margin: 0 auto 8px; }
+  .ico { fill: var(--icon); }
+  .ico:hover { fill: var(--ink); }
+  .card { width: 190px; height: 230px; border-radius: 14px; background: linear-gradient(#fbfbfb, #ececee); display: flex; flex-direction: column;
+          align-items: center; justify-content: center; gap: 14px; }
+  .cap { font-size: 12px; color: var(--mute); }
+  .draw path { fill: none; stroke: #5c5e62; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round;
+               stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 2.4s ease-in-out infinite; }
+  .draw path:nth-child(2) { animation-delay: .25s; } .draw path:nth-child(3) { animation-delay: .5s; }
+  @keyframes draw { 0% { stroke-dashoffset: 1; opacity: 1 } 60% { stroke-dashoffset: 0; opacity: 1 } 85% { stroke-dashoffset: 0; opacity: 0 } 100% { stroke-dashoffset: 1; opacity: 0 } }
+  .steps { width: 160px; font-size: 11px; color: var(--mute); }
+  .steps .lbl { display: flex; justify-content: space-between; margin-bottom: 6px; letter-spacing: .04em; }
+  .steps .lbl b { color: var(--ink); font-weight: 600; }
+  .bar { height: 3px; background: #dcdcdf; border-radius: 2px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 40%; background: #5c5e62; border-radius: 2px; animation: fill 3s ease-in-out infinite; }
+  @keyframes fill { 0% { width: 8% } 50% { width: 62% } 100% { width: 96% } }
+  .ghost { width: 70px; height: 140px; border-radius: 4px; position: relative; overflow: hidden;
+           background: #dedee1; box-shadow: inset 0 0 0 5px #d0d0d4; }
+  .ghost::after { content: ""; position: absolute; inset: -40% -60%; background: linear-gradient(105deg, transparent 40%, rgba(255,255,255,.85) 50%, transparent 60%);
+                  animation: shine 1.6s linear infinite; }
+  @keyframes shine { from { transform: translateX(-60%) } to { transform: translateX(60%) } }
+</style>
+</head>
+<body>
+
+<h2>Значки в стиле «180°» — сплошная серая заливка</h2>
+<p>При наведении темнеют, как «180°». Наведите мышь, чтобы посмотреть.</p>
+<div class="row">
+  <figure>
+    <svg width="64" height="64" viewBox="0 0 100 100" class="ico">
+      <text x="50" y="44" text-anchor="middle" font-family="Segoe UI Black, Segoe UI" font-weight="900" font-size="38">180°</text>
+      <path d="M3,46 C6,70 26,87 48,87 L48,94 L67,79 L48,64 L48,72 C29,71 12,62 3,46 Z M69,71 C83,71 92,59 91,45 C99,60 93,80 75,83 Z"/>
+    </svg>Развернуть
+  </figure>
+  <figure>
+    <svg width="64" height="64" viewBox="0 0 100 100" class="ico">
+      <path fill-rule="evenodd" d="M30,8 h44 a6,6 0 0 1 6,6 v76 h-56 v-76 a6,6 0 0 1 6,-6 z M64,48 a4,4 0 0 0 -4,4 v6 a4,4 0 0 0 8,0 v-6 a4,4 0 0 0 -4,-4 z"/>
+      <rect x="12" y="20" width="9" height="18" rx="4.5"/><rect x="12" y="62" width="9" height="18" rx="4.5"/>
+      <rect x="8" y="90" width="84" height="6" rx="3"/>
+    </svg>Петли слева
+  </figure>
+  <figure>
+    <svg width="64" height="64" viewBox="0 0 100 100" class="ico">
+      <g transform="translate(100 0) scale(-1 1)">
+        <path fill-rule="evenodd" d="M30,8 h44 a6,6 0 0 1 6,6 v76 h-56 v-76 a6,6 0 0 1 6,-6 z M64,48 a4,4 0 0 0 -4,4 v6 a4,4 0 0 0 8,0 v-6 a4,4 0 0 0 -4,-4 z"/>
+        <rect x="12" y="20" width="9" height="18" rx="4.5"/><rect x="12" y="62" width="9" height="18" rx="4.5"/>
+        <rect x="8" y="90" width="84" height="6" rx="3"/>
+      </g>
+    </svg>Петли справа
+  </figure>
+  <figure>
+    <svg width="64" height="64" viewBox="0 0 100 100" class="ico">
+      <path fill-rule="evenodd" d="M44,6 h44 a4,4 0 0 1 4,4 v84 h-8 v-80 h-36 v80 h-8 v-84 a4,4 0 0 1 4,-4 z"/>
+      <path d="M48,14 L48,90 L18,98 L18,6 Z"/>
+      <path d="M86,60 C84,76 66,86 40,86 L40,94 L22,80 L40,66 L40,74 C60,74 74,70 78,58 Z" transform="translate(0 0)" opacity="0"/>
+      <path d="M84,54 C82,72 66,82 46,83 L46,92 L28,78 L46,64 L46,72 C62,71 72,64 74,54 Z"/>
+    </svg>Наружу
+  </figure>
+  <figure>
+    <svg width="64" height="64" viewBox="0 0 100 100" class="ico">
+      <path fill-rule="evenodd" d="M24,6 h52 a4,4 0 0 1 4,4 v84 h-8 v-80 h-44 v80 h-8 v-84 a4,4 0 0 1 4,-4 z"/>
+      <path d="M28,14 L28,90 L52,80 L52,24 Z"/>
+      <path d="M70,82 C70,64 66,52 58,42 L52,48 L52,26 L72,30 L64,36 C74,48 78,62 78,82 Z"/>
+    </svg>Внутрь
+  </figure>
+</div>
+
+<h2>Индикатор первой загрузки двери из SolidWorks — три варианта</h2>
+<p>Все три в движении. Так они будут по центру экрана, пока дверь не пришла.</p>
+<div class="row">
+  <figure>
+    <div class="card">
+      <svg class="draw" width="80" height="140" viewBox="0 0 80 140">
+        <path pathLength="1" d="M6,136 V8 a4,4 0 0 1 4,-4 h60 a4,4 0 0 1 4,4 V136"/>
+        <path pathLength="1" d="M14,136 V12 h52 V136"/>
+        <path pathLength="1" d="M56,70 v10"/>
+      </svg>
+      <span class="cap">Загрузка из SolidWorks…</span>
+    </div>
+    1. Дверь рисуется линией
+  </figure>
+  <figure>
+    <div class="card">
+      <div class="steps">
+        <div class="lbl"><span>ПОДКЛЮЧЕНИЕ</span><b>МОДЕЛЬ</b><span>3D</span></div>
+        <div class="bar"><i></i></div>
+      </div>
+      <span class="cap">Загрузка модели…</span>
+    </div>
+    2. Шаги с полоской
+  </figure>
+  <figure>
+    <div class="card">
+      <div class="ghost"></div>
+      <span class="cap">Загрузка из SolidWorks…</span>
+    </div>
+    3. Силуэт с бликом
+  </figure>
+</div>
+</body>
+</html>

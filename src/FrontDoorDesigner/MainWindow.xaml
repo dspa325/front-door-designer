@@ -1,0 +1,21 @@
+﻿<Window x:Class="FrontDoorDesigner.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="clr-namespace:FrontDoorDesigner.Localization"
+        xmlns:views="clr-namespace:FrontDoorDesigner.Views"
+        Title="Front Door Designer — 3D-конфигуратор входных дверей"
+        Width="1440" Height="900" MinWidth="1180" MinHeight="720"
+        WindowStartupLocation="CenterScreen" WindowStyle="None" ResizeMode="CanResize"
+        Background="{DynamicResource B.Panel}" Foreground="{DynamicResource B.Text}"
+        FontFamily="{Binding FontFamily, Source={x:Static loc:Strings.Instance}}" FontSize="13"
+        UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="56" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False" />
+    </WindowChrome.WindowChrome>
+
+    <!-- окно — только главный экран (в стиле Tesla) -->
+    <Border x:Name="RootBorder" Background="{DynamicResource B.Panel}" BorderBrush="{DynamicResource B.BorderStrong}" BorderThickness="1">
+        <views:HomeView />
+    </Border>
+</Window>

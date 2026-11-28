@@ -1,0 +1,7 @@
+<Project>
+  <!-- Проект лежит рядом с моделью SolidWorks (D:\[Solidworks]\Front Door Designer), не в облачной папке: артефакты сборки —
+       в папке проекта, artifacts\. Приложение: artifacts\bin\FrontDoorDesigner\debug\FrontDoorDesigner.exe -->
+  <PropertyGroup>
+    <ArtifactsPath>$(MSBuildThisFileDirectory)artifacts</ArtifactsPath>
+  </PropertyGroup>
+</Project>

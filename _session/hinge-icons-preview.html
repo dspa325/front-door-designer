@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Значок петель</title>
+<style>
+  :root { --ink: #171a20; --mute: #6b6d72; --icon: #a2a2a6; }
+  body { margin: 0; padding: 28px 16px; background: linear-gradient(#ffffff, #ececee); font-family: "Segoe UI", sans-serif; color: var(--ink); }
+  h2 { font-weight: 500; font-size: 18px; margin: 0 0 6px; }
+  p { margin: 0 0 16px; color: var(--mute); font-size: 14px; }
+  .row { display: flex; flex-wrap: wrap; gap: 34px; margin-bottom: 34px; align-items: flex-end; }
+  figure { margin: 0; text-align: center; font-size: 13px; color: var(--mute); }
+  figure svg { display: block; margin: 0 auto 8px; }
+  .ico { fill: var(--icon); } .ico:hover { fill: var(--ink); }
+  .ref { opacity: .9; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <!-- A: дверь на оси петель — ось петель выступает сверху и снизу, вокруг верхнего конца оси толстая стрелка вращения -->
+    <g id="axisLeft">
+      <path fill-rule="evenodd" d="M30,20 h44 a5,5 0 0 1 5,5 v69 h-54 v-69 a5,5 0 0 1 5,-5 z M66,54 a4,4 0 0 0 -4,4 v6 a4,4 0 0 0 8,0 v-6 a4,4 0 0 0 -4,-4 z"/>
+      <rect x="14" y="10" width="7" height="86" rx="3.5"/>
+      <rect x="10" y="30" width="15" height="14" rx="4"/><rect x="10" y="70" width="15" height="14" rx="4"/>
+      <path d="M4,14 C4,4 34,2 44,8 L46,2 L56,14 L42,20 L43,14 C34,10 12,10 10,15 Z"/>
+    </g>
+    <!-- B: буква на полотне -->
+    <g id="letterL">
+      <path fill-rule="evenodd" d="M24,6 h52 a5,5 0 0 1 5,5 v83 h-62 v-83 a5,5 0 0 1 5,-5 z M30,14 v80 h40 v-80 z"/>
+      <rect x="14" y="20" width="8" height="16" rx="4"/><rect x="14" y="64" width="8" height="16" rx="4"/>
+      <path d="M36,74 L42,74 L46,34 L58,34 L60,74 L66,74 L63,28 L41,28 Z"/>
+    </g>
+    <g id="letterP">
+      <path fill-rule="evenodd" d="M24,6 h52 a5,5 0 0 1 5,5 v83 h-62 v-83 a5,5 0 0 1 5,-5 z M30,14 v80 h40 v-80 z"/>
+      <rect x="78" y="20" width="8" height="16" rx="4"/><rect x="78" y="64" width="8" height="16" rx="4"/>
+      <path d="M37,28 h26 v46 h-6 v-40 h-14 v40 h-6 z"/>
+    </g>
+    <!-- C: вид сверху — толстые края стены, петля — крупная точка, полотно и залитый сектор его хода -->
+    <g id="planLeft">
+      <rect x="2" y="66" width="18" height="12" rx="3"/><rect x="80" y="66" width="18" height="12" rx="3"/>
+      <path d="M20,66 L20,8 A58,58 0 0 1 78,66 Z" opacity=".35"/>
+      <rect x="16" y="8" width="9" height="60" rx="4"/>
+      <circle cx="20" cy="70" r="9"/>
+    </g>
+  </defs>
+</svg>
+
+<h2>Значок петель в стиле «180°» — три варианта</h2>
+<p>Слева — петли слева, справа — петли справа. При наведении темнеют. Рядом — «180°» и «Наружу» для сравнения.</p>
+
+<div class="row">
+  <figure><svg width="64" height="64" viewBox="0 0 100 100" class="ico ref">
+    <text x="50" y="44" text-anchor="middle" font-family="Segoe UI Black, Segoe UI" font-weight="900" font-size="38">180°</text>
+    <path d="M3,46 C6,70 26,87 48,87 L48,94 L67,79 L48,64 L48,72 C29,71 12,62 3,46 Z M69,71 C83,71 92,59 91,45 C99,60 93,80 75,83 Z"/></svg>«180°»</figure>
+  <figure><svg width="64" height="64" viewBox="0 0 100 100" class="ico ref">
+    <path d="M44,6 h44 a4,4 0 0 1 4,4 v84 h-8 v-80 h-36 v80 h-8 v-84 a4,4 0 0 1 4,-4 z M48,14 L48,90 L18,98 L18,6 Z M84,54 C82,72 66,82 46,83 L46,92 L28,78 L46,64 L46,72 C62,71 72,64 74,54 Z"/></svg>«Наружу»</figure>
+</div>
+
+<h2>A — дверь на оси петель</h2>
+<p>Ось петель выступает над дверью, вокруг неё толстая стрелка вращения — как у «180°».</p>
+<div class="row">
+  <figure><svg width="64" height="64" viewBox="0 0 100 100" class="ico"><use href="#axisLeft"/></svg>Петли слева</figure>
+  <figure><svg width="64" height="64" viewBox="0 0 100 100" class="ico"><use href="#axisLeft" transform="translate(100 0) scale(-1 1)"/></svg>Петли справа</figure>
+</div>
+
+<h2>B — буква на двери</h2>
+<p>Рама, петли сбоку и крупная буква: «Л» — левая, «П» — правая.</p>
+<div class="row">
+  <figure><svg width="64" height="64" viewBox="0 0 100 100" class="ico"><use href="#letterL"/></svg>Петли слева</figure>
+  <figure><svg width="64" height="64" viewBox="0 0 100 100" class="ico"><use href="#letterP"/></svg>Петли справа</figure>
+</div>
+
+<h2>C — вид сверху, как на чертеже</h2>
+<p>Края проёма, петля — крупная точка, полотно и залитый сектор его хода.</p>
+<div class="row">
+  <figure><svg width="64" height="64" viewBox="0 0 100 100" class="ico"><use href="#planLeft"/></svg>Петли слева</figure>
+  <figure><svg width="64" height="64" viewBox="0 0 100 100" class="ico"><use href="#planLeft" transform="translate(100 0) scale(-1 1)"/></svg>Петли справа</figure>
+</div>
+</body>
+</html>

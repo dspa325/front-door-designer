@@ -1,0 +1,32 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>FrontDoorDesigner</RootNamespace>
+    <AssemblyName>FrontDoorDesigner</AssemblyName>
+    <Product>Front Door Designer</Product>
+    <Description>3D-конфигуратор входных дверей с интеграцией SolidWorks API</Description>
+    <Version>0.1.0</Version>
+  </PropertyGroup>
+
+  <!-- типизированный интерфейс SolidWorks (из api\redist; лежит в проекте): вызов в 4–5 раз дешевле позднего связывания.
+       Типы внедряются в сборку — отдельная DLL во время работы не нужна -->
+  <ItemGroup>
+    <Reference Include="SolidWorks.Interop.sldworks">
+      <HintPath>..\..\lib\SolidWorks\SolidWorks.Interop.sldworks.dll</HintPath>
+      <EmbedInteropTypes>true</EmbedInteropTypes>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\Construction\*.png" />
+    <Resource Include="Assets\Construction\dims.json" />
+    <Resource Include="Assets\Brand\*.png" />
+  </ItemGroup>
+
+</Project>

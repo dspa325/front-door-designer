@@ -1,0 +1,1615 @@
+﻿<UserControl x:Class="FrontDoorDesigner.Views.HomeView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="clr-namespace:FrontDoorDesigner.Controls"
+             xmlns:vm="clr-namespace:FrontDoorDesigner.ViewModels"
+             xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+             xmlns:loc="clr-namespace:FrontDoorDesigner.Localization"
+             xmlns:infra="clr-namespace:FrontDoorDesigner.Infrastructure"
+             FontFamily="{Binding FontFamily, Source={x:Static loc:Strings.Instance}}" IsVisibleChanged="OnVisibleChanged">
+    <!-- Главный экран в стиле Tesla: светлый фон с переходом в зеркальный пол, дверь прямо (вращается мышью),
+         сверху — замок, тип двери и индикатор связи с SolidWorks, справа сверху от двери — «Снаружи / Внутри» (разворот на 180°).
+         Щелчок по двери открывает конфигуратор. -->
+    <UserControl.Resources>
+        <!-- тексты — на выбранном языке (Strings), числа с единицами — по шаблону языка -->
+        <loc:FormatConverter x:Key="Fmt" />
+        <infra:BoolToVisibilityConverter x:Key="NotBoolToVis" Invert="True" />
+        <SolidColorBrush x:Key="H.Ink" Color="#171A20" />
+        <SolidColorBrush x:Key="H.Mute" Color="#8E8E93" />
+        <!-- значок под мышью и выбранный пункт меню — зелёный (как точка связи с SolidWorks); «Выключить» под мышью — красный -->
+        <SolidColorBrush x:Key="H.Hover" Color="#22C55E" />
+        <SolidColorBrush x:Key="H.Danger" Color="#E5484D" />
+
+
+        <!-- направление открывания (как на образце): рама с разрывом слева, полотно приоткрыто на петлях справа, ручка-точка;
+             толстая зелёная стрелка — наружу (из проёма влево) или внутрь (в проём вправо). Рисунок 100×100 → 40×40; петли слева — зеркально -->
+        <PathGeometry x:Key="G.DoorLine" Transform="0.4,0,0,0.4,0,0" Figures="M32,38 V7 H92 V93 H32 V62 M92,7 L56,15 L56,85 L92,93" />
+        <PathGeometry x:Key="G.DoorKnob" Transform="0.4,0,0,0.4,0,0" Figures="M68,50 A4.5,4.5 0 1 1 59,50 A4.5,4.5 0 1 1 68,50 Z" />
+        <PathGeometry x:Key="G.SwingOut" Transform="0.4,0,0,0.4,0,0"
+                      Figures="M2,50 L19,35 L19,43 L42,43 L42,57 L19,57 L19,65 Z" />
+        <PathGeometry x:Key="G.SwingIn" Transform="0.4,0,0,0.4,0,0"
+                      Figures="M50,50 L33,35 L33,43 L12,43 L12,57 L33,57 L33,65 Z" />
+
+        <!-- петли (как на образце): вертикальная черта и стрелки в обе стороны, нижняя половина темнее;
+             стрелка в сторону петель — зелёная, другая — бледная. Рисунок 100×100 → 40×40 -->
+        <PathGeometry x:Key="G.HingeBar" Transform="0.4,0,0,0.4,0,0" Figures="M46,10 A4,4 0 0 1 54,10 L54,90 A4,4 0 0 1 46,90 Z" />
+        <PathGeometry x:Key="G.HingeLeftArrow" Transform="0.4,0,0,0.4,0,0" Figures="M6,50 L25,31 Q29,27 32,31 L32,40 L41,40 Q44,40 44,43 L44,57 Q44,60 41,60 L32,60 L32,69 Q29,73 25,69 Z" />
+        <PathGeometry x:Key="G.HingeRightArrow" Transform="0.4,0,0,0.4,0,0" Figures="M94,50 L75,31 Q71,27 68,31 L68,40 L59,40 Q56,40 56,43 L56,57 Q56,60 59,60 L68,60 L68,69 Q71,73 75,69 Z" />
+        <!-- нижняя половина значка — затемнение поверх (как двухтонная заливка образца) -->
+        <RectangleGeometry x:Key="G.LowerHalf" Rect="0,20,40,20" />
+
+        <!-- переключатель-«таблетка» (как у Tesla): серая дорожка, выбранный — белый; тень выбранного — отдельный слой (резкость) -->
+        <Style x:Key="H.Seg" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="#5C5E62" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Grid>
+                            <Border x:Name="Shade" CornerRadius="15" Background="White" Opacity="0">
+                                <Border.Effect>
+                                    <DropShadowEffect BlurRadius="6" ShadowDepth="1" Direction="270" Opacity="0.18" />
+                                </Border.Effect>
+                            </Border>
+                            <Border x:Name="Face" CornerRadius="15" Background="Transparent" Padding="16,5">
+                                <ContentPresenter HorizontalAlignment="Center" />
+                            </Border>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Face" Property="Background" Value="White" />
+                                <Setter TargetName="Shade" Property="Opacity" Value="1" />
+                                <Setter Property="Foreground" Value="{StaticResource H.Ink}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <!-- раздел «Конструкції» (Метал, МДФ, Фурнітура): значок, подпись (Tag) под ним; выбранный — тёмный, с зелёной чертой снизу -->
+        <Style x:Key="H.Cat" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="#8E8E93" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Margin" Value="0,0,10,0" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border Background="Transparent" Padding="10,4,10,0" MinWidth="84">
+                            <StackPanel>
+                                <ContentPresenter HorizontalAlignment="Center" />
+                                <TextBlock Text="{TemplateBinding Tag}" FontSize="13.5" HorizontalAlignment="Center" Margin="0,6,0,0" />
+                                <Border x:Name="Bar" Height="2.5" Width="26" CornerRadius="1.25" Background="{StaticResource H.Hover}" Opacity="0" Margin="0,7,0,0" />
+                            </StackPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="#22C55E" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter Property="Foreground" Value="{StaticResource H.Ink}" />
+                                <Setter TargetName="Bar" Property="Opacity" Value="1" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <!-- подразделы (Рама, Полотно): как разделы — без рамки и подложки, выбранный — тёмный и с зелёной чертой снизу -->
+        <Style x:Key="H.SubTab" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="#8E8E93" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="Margin" Value="0,0,18,0" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border Background="Transparent" Padding="4,2,4,0">
+                            <StackPanel>
+                                <ContentPresenter HorizontalAlignment="Center" />
+                                <Border x:Name="Bar" Height="2.5" Width="26" CornerRadius="1.25" Background="{StaticResource H.Hover}" Opacity="0" Margin="0,7,0,0" />
+                            </StackPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="#22C55E" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter Property="Foreground" Value="{StaticResource H.Ink}" />
+                                <Setter TargetName="Bar" Property="Opacity" Value="1" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="H.SegTrack" TargetType="Border">
+            <Setter Property="Background" Value="#E6E6E8" />
+            <Setter Property="CornerRadius" Value="18" />
+            <Setter Property="Padding" Value="3" />
+            <Setter Property="HorizontalAlignment" Value="Right" />
+        </Style>
+        <!-- образцы цвета (как у Tesla): круги в ряд с еле заметной кромкой (светлые не сливаются с панелью), выбранный — в зелёном кольце; название — в подсказке и под рядом -->
+        <!-- списки цветов: без пунктира фокуса WPF (у списка и у цвета) — выбранный цвет и так обведён зелёным -->
+        <Style x:Key="H.Swatches" TargetType="ListBox">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <!-- без своей прокрутки: иначе список перехватывает колесо мыши и панель не прокручивается, когда мышь над ним -->
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBox">
+                        <ItemsPresenter />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="ItemsPanel">
+                <Setter.Value>
+                    <ItemsPanelTemplate>
+                        <WrapPanel />
+                    </ItemsPanelTemplate>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="ItemContainerStyle">
+                <Setter.Value>
+                    <Style TargetType="ListBoxItem">
+                        <Setter Property="Cursor" Value="Hand" />
+                        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                        <Setter Property="Margin" Value="0,4,10,4" />
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ListBoxItem">
+                                    <Grid Width="42" Height="42" Background="Transparent">
+                                        <Ellipse x:Name="Ring" StrokeThickness="2" Stroke="Transparent" />
+                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Grid>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Ring" Property="Stroke" Value="#9922C55E" />
+                                        </Trigger>
+                                        <Trigger Property="IsSelected" Value="True">
+                                            <Setter TargetName="Ring" Property="Stroke" Value="{StaticResource H.Hover}" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <!-- цвета стойки: под каждым выбранным кружком — своя подпись по его центру («RAL 7016», «поріг — Нержавійка»); строка подписи
+             есть у всех (у невыбранных — скрыта), ряд не прыгает; подпись шире кружка выходит за его края (отрицательные поля) -->
+        <Style x:Key="H.CaptionedSwatches" TargetType="ListBox" BasedOn="{StaticResource H.Swatches}">
+            <Setter Property="ItemContainerStyle">
+                <Setter.Value>
+                    <Style TargetType="ListBoxItem">
+                        <Setter Property="Cursor" Value="Hand" />
+                        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                        <Setter Property="Margin" Value="0,4,10,0" />
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ListBoxItem">
+                                    <StackPanel>
+                                        <Grid Width="42" Height="42" Background="Transparent">
+                                            <Ellipse x:Name="Ring" StrokeThickness="2" Stroke="Transparent" />
+                                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Grid>
+                                        <Grid Width="42" Height="20">
+                                            <TextBlock x:Name="Caption" Text="{Binding PickedCaption}" FontSize="13" Foreground="{StaticResource H.Mute}"
+                                                       HorizontalAlignment="Center" Margin="-200,2,-200,0" Visibility="Hidden" IsHitTestVisible="False" />
+                                        </Grid>
+                                    </StackPanel>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Ring" Property="Stroke" Value="#9922C55E" />
+                                        </Trigger>
+                                        <Trigger Property="IsSelected" Value="True">
+                                            <Setter TargetName="Ring" Property="Stroke" Value="{StaticResource H.Hover}" />
+                                            <Setter TargetName="Caption" Property="Visibility" Value="Visible" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <DataTemplate x:Key="H.PowderDot">
+            <Ellipse Width="32" Height="32" Fill="{Binding Brush}" Stroke="#1F000000" StrokeThickness="1" ToolTip="{Binding Title}" />
+        </DataTemplate>
+        <DataTemplate x:Key="H.FinishDot">
+            <Ellipse Width="32" Height="32" Fill="{Binding Swatch}" Stroke="#1F000000" StrokeThickness="1" ToolTip="{Binding Name}" />
+        </DataTemplate>
+
+        <!-- мини-поле толщины прямо в поле профиля: «−  0,5 мм  +» (сверху металл, под ним покраска; что есть что — во всплывающей подсказке) -->
+        <Style x:Key="H.MiniValue" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{StaticResource H.Ink}" />
+            <Setter Property="Width" Value="50" />
+            <Setter Property="TextAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <!-- тень «парящего» профиля: размытое пятно под ним — отдельный слой, сама картинка остаётся резкой -->
+        <Style x:Key="H.FloatShadow" TargetType="Ellipse">
+            <Setter Property="Fill" Value="#40000000" />
+            <Setter Property="Height" Value="16" />
+            <Setter Property="VerticalAlignment" Value="Bottom" />
+            <Setter Property="IsHitTestVisible" Value="False" />
+            <Setter Property="Effect">
+                <Setter.Value>
+                    <BlurEffect Radius="14" />
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- поле размера детали (пластина крупно): число с белой обводкой, без подложки, рамки, выделения и черты — только курсор -->
+        <Style x:Key="H.PartField" TargetType="TextBox">
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{StaticResource H.Ink}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="6,3" />
+            <Setter Property="Width" Value="76" />
+            <Setter Property="TextAlignment" Value="Center" />
+            <Setter Property="SelectionOpacity" Value="0" />
+            <Setter Property="CaretBrush" Value="#22C55E" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" CornerRadius="4">
+                            <Grid>
+                                <ui:OutlineText Text="{Binding Text, RelativeSource={RelativeSource TemplatedParent}}" />
+                                <ScrollViewer x:Name="PART_ContentHost" Focusable="False" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden" />
+                            </Grid>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- раздел и строка настройки -->
+        <Style x:Key="H.Sec" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{StaticResource H.Mute}" />
+            <Setter Property="Margin" Value="0,18,0,4" />
+        </Style>
+        <Style x:Key="H.Row" TargetType="Border">
+            <Setter Property="BorderBrush" Value="#E4E4E6" />
+            <Setter Property="BorderThickness" Value="0,0,0,1" />
+            <Setter Property="Padding" Value="0,8" />
+        </Style>
+
+        <!-- горизонтальный переключатель (вкл./выкл.): дорожка серая — выключено, зелёная — включено; бегунок белый -->
+        <Style x:Key="H.Switch" TargetType="ToggleButton">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Grid Width="46" Height="26" Background="Transparent">
+                            <Border x:Name="Track" CornerRadius="13" Background="#D1D1D6" />
+                            <Ellipse x:Name="Knob" Width="22" Height="22" Fill="White" HorizontalAlignment="Left" Margin="2,0,0,0">
+                                <Ellipse.Effect>
+                                    <DropShadowEffect BlurRadius="4" ShadowDepth="1" Opacity="0.25" />
+                                </Ellipse.Effect>
+                            </Ellipse>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Track" Property="Background" Value="{StaticResource H.Hover}" />
+                                <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right" />
+                                <Setter TargetName="Knob" Property="Margin" Value="0,0,2,0" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45" />
+                                <Setter Property="Cursor" Value="Arrow" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- кнопка-значок без фона и контура: серый значок, под мышью — зелёный -->
+        <Style x:Key="H.Float" TargetType="Button">
+            <Setter Property="Foreground" Value="#A2A2A6" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Width" Value="46" />
+            <Setter Property="Height" Value="46" />
+            <Setter Property="shell:WindowChrome.IsHitTestVisibleInChrome" Value="True" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid Background="Transparent">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="{StaticResource H.Hover}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.3" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="H.FloatLight" TargetType="Button" BasedOn="{StaticResource H.Float}">
+            <Setter Property="Foreground" Value="#F2F2F2" />
+        </Style>
+        <!-- кнопка закрытия: нет обмена с SolidWorks — красная, светится, нажимается; обмен идёт — серая, неактивная -->
+        <Style x:Key="H.FloatDanger" TargetType="Button" BasedOn="{StaticResource H.Float}">
+            <Setter Property="Foreground" Value="{StaticResource H.Danger}" />
+            <Setter Property="Effect">
+                <Setter.Value>
+                    <DropShadowEffect Color="#E5484D" BlurRadius="14" ShadowDepth="0" Opacity="0.75" />
+                </Setter.Value>
+            </Setter>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid Background="Transparent">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Effect">
+                        <Setter.Value>
+                            <DropShadowEffect Color="#E5484D" BlurRadius="22" ShadowDepth="0" Opacity="1" />
+                        </Setter.Value>
+                    </Setter>
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Foreground" Value="#C4C4C8" />
+                    <Setter Property="Effect" Value="{x:Null}" />
+                    <Setter Property="Cursor" Value="Arrow" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- волна индикатора связи: дуги цвета точки — только пока идёт передача в SolidWorks; ожидание, нет связи, завис — точка -->
+        <Style x:Key="H.Wave" TargetType="Path">
+            <Setter Property="Stroke" Value="{Binding Fill, ElementName=Dot}" />
+            <Setter Property="StrokeThickness" Value="2" />
+            <Setter Property="StrokeStartLineCap" Value="Round" />
+            <Setter Property="StrokeEndLineCap" Value="Round" />
+            <Setter Property="Opacity" Value="0.2" />
+            <Setter Property="Visibility" Value="Hidden" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Link}" Value="{x:Static vm:LinkIndicator.Busy}">
+                    <Setter Property="Visibility" Value="Visible" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+    </UserControl.Resources>
+
+    <Grid>
+        <!-- фон: белый сверху, к низу — светло-серый цвета пола (пол сцены того же цвета, без шва) -->
+        <Grid.Background>
+            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#FFFFFF" Offset="0" />
+                <GradientStop Color="#F6F6F6" Offset="0.42" />
+                <GradientStop Color="#E2E2E2" Offset="0.66" />
+                <GradientStop Color="#D2D2D2" Offset="1" />
+            </LinearGradientBrush>
+        </Grid.Background>
+
+        <!-- дверь: та же модель, что в конфигураторе (из SolidWorks или процедурная), в «шоуруме» -->
+        <!-- CacheMode — 3D-сцена в кэше: анимации поверх неё (индикатор связи, появление значков) не перерисовывают 3D каждый кадр -->
+        <!-- дверь вращают мышью вокруг вертикали, щелчок по ней — в конфигуратор; пока модели из SolidWorks нет — скрыта (без процедурной подмены) -->
+        <ui:DoorViewport x:Name="Stage" Opacity="0" Visibility="Hidden" CacheMode="BitmapCache"
+                         Configuration="{Binding Config}"
+                         RenderMode="Realistic"
+                         Backdrop="Showroom"
+                         AnimateTurns="True"
+                         IsDoorOpen="{Binding IsDoorOpen, Mode=OneWay}"
+                         ModelLeafAngle="{Binding LeafPoseDegrees, Mode=OneWay}"
+                         OpenDegrees="{Binding DoorOpenDegrees, Mode=OneWay}"
+                         HingeOnRight="{Binding IsHingeRight, Mode=OneWay}"
+                         View="{Binding HomeView, Mode=OneWay}"
+                         ShowDimensions="False" ShowGrid="False" ShowSection="False"
+                         ExternalModel="{Binding ExternalModel}"
+                         ExternalName="{Binding ExternalName}" />
+
+        <!-- низ окна темнее: плавное затемнение пола от основания двери (≈0,82 высоты — кадр двери привязан к высоте окна) к нижнему краю -->
+        <Rectangle IsHitTestVisible="False">
+            <Rectangle.Fill>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                    <GradientStop Color="#00000000" Offset="0.82" />
+                    <GradientStop Color="#22000000" Offset="0.9" />
+                    <GradientStop Color="#50000000" Offset="1" />
+                </LinearGradientBrush>
+            </Rectangle.Fill>
+        </Rectangle>
+
+        <!-- всё поверх двери — раскладка обычного окна (1440×900); на большом экране тот же вид, только крупнее:
+             масштаб по высоте окна, как растёт и сама дверь (UiScale задаёт код) -->
+        <Grid x:Name="Ui">
+        <Grid.LayoutTransform><ScaleTransform x:Name="UiScale" /></Grid.LayoutTransform>
+
+        <!-- пока дверь грузится из SolidWorks — по центру кольцо загрузки -->
+        <StackPanel x:Name="Loading" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-40,0,0" IsHitTestVisible="False">
+            <!-- кольцо из 12 делений: по часовой стрелке от верха деления по очереди становятся зелёными, затем всё сначала;
+                 красит таймер в коде и только пока кольцо видно — бесконечная анимация каждый кадр перерисовывала бы и 3D-сцену -->
+            <Canvas x:Name="LoadingRing" Width="64" Height="64" HorizontalAlignment="Center">
+                <Path Data="M33.31,2.03 A30,30 0 0 1 45.85,5.39 L40.77,15.15 A19,19 0 0 0 32.83,13.02 Z" Fill="#E3E3E6" />
+                <Path Data="M48.12,6.70 A30,30 0 0 1 57.30,15.88 L48.02,21.79 A19,19 0 0 0 42.21,15.98 Z" Fill="#E3E3E6" />
+                <Path Data="M58.61,18.15 A30,30 0 0 1 61.97,30.69 L50.98,31.17 A19,19 0 0 0 48.85,23.23 Z" Fill="#E3E3E6" />
+                <Path Data="M61.97,33.31 A30,30 0 0 1 58.61,45.85 L48.85,40.77 A19,19 0 0 0 50.98,32.83 Z" Fill="#E3E3E6" />
+                <Path Data="M57.30,48.12 A30,30 0 0 1 48.12,57.30 L42.21,48.02 A19,19 0 0 0 48.02,42.21 Z" Fill="#E3E3E6" />
+                <Path Data="M45.85,58.61 A30,30 0 0 1 33.31,61.97 L32.83,50.98 A19,19 0 0 0 40.77,48.85 Z" Fill="#E3E3E6" />
+                <Path Data="M30.69,61.97 A30,30 0 0 1 18.15,58.61 L23.23,48.85 A19,19 0 0 0 31.17,50.98 Z" Fill="#E3E3E6" />
+                <Path Data="M15.88,57.30 A30,30 0 0 1 6.70,48.12 L15.98,42.21 A19,19 0 0 0 21.79,48.02 Z" Fill="#E3E3E6" />
+                <Path Data="M5.39,45.85 A30,30 0 0 1 2.03,33.31 L13.02,32.83 A19,19 0 0 0 15.15,40.77 Z" Fill="#E3E3E6" />
+                <Path Data="M2.03,30.69 A30,30 0 0 1 5.39,18.15 L15.15,23.23 A19,19 0 0 0 13.02,31.17 Z" Fill="#E3E3E6" />
+                <Path Data="M6.70,15.88 A30,30 0 0 1 15.88,6.70 L21.79,15.98 A19,19 0 0 0 15.98,21.79 Z" Fill="#E3E3E6" />
+                <Path Data="M18.15,5.39 A30,30 0 0 1 30.69,2.03 L31.17,13.02 A19,19 0 0 0 23.23,15.15 Z" Fill="#E3E3E6" />
+            </Canvas>
+            <TextBlock FontSize="13" Foreground="{StaticResource H.Mute}" HorizontalAlignment="Center" Margin="0,14,0,0">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="Text" Value="{Binding [loading.wait], Source={x:Static loc:Strings.Instance}}" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsTypeLoading}" Value="True">
+                                <Setter Property="Text" Value="{Binding [loading.load], Source={x:Static loc:Strings.Instance}}" />
+                            </DataTrigger>
+                            <!-- подключились — одной строкой с версией: «Завантаження з SolidWorks 2025 SP1» -->
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding IsTypeLoading}" Value="True" />
+                                    <Condition Binding="{Binding IsSwConnected}" Value="True" />
+                                </MultiDataTrigger.Conditions>
+                                <Setter Property="Text">
+                                    <Setter.Value>
+                                        <MultiBinding Converter="{StaticResource Fmt}">
+                                            <Binding Path="[loading.from]" Source="{x:Static loc:Strings.Instance}" />
+                                            <Binding Path="SwVersion" />
+                                        </MultiBinding>
+                                    </Setter.Value>
+                                </Setter>
+                            </MultiDataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+        </StackPanel>
+
+        <!-- сверху по центру, как строка Tesla «замок · профиль · Easy Entry · ◎»:
+             замок — открыть/закрыть дверь, тип двери, «◎» — связь с SolidWorks (пульсирует, пока связь есть) -->
+        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,28,0,0" Orientation="Horizontal"
+                    shell:WindowChrome.IsHitTestVisibleInChrome="True">
+            <Button Command="{Binding ToggleDoorCommand}" Cursor="Hand" VerticalAlignment="Center" Margin="0,0,40,0" FocusVisualStyle="{x:Null}"
+                    shell:WindowChrome.IsHitTestVisibleInChrome="True" AutomationProperties.Name="Открыть или закрыть дверь">
+                <Button.Template>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="Transparent" Padding="2">
+                            <ContentPresenter />
+                        </Border>
+                    </ControlTemplate>
+                </Button.Template>
+                <Button.ToolTip>
+                    <TextBlock>
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Text" Value="{Binding [lock.open], Source={x:Static loc:Strings.Instance}}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsDoorOpen}" Value="True">
+                                        <Setter Property="Text" Value="{Binding [lock.close], Source={x:Static loc:Strings.Instance}}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </Button.ToolTip>
+                <!-- замок как у Tesla: корпус сплошной тёмный, дужка — линией; дверь открыта — дужка откинута влево -->
+                <Canvas Width="22" Height="22">
+                    <Path Stroke="{StaticResource H.Ink}" StrokeThickness="2">
+                        <Path.Style>
+                            <Style TargetType="Path">
+                                <Setter Property="Data" Value="M10.5,11 V7 A3.5,3.5 0 0 1 17.5,7 V11" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsDoorOpen}" Value="True">
+                                        <Setter Property="Data" Value="M10.5,11 V7 A3.5,3.5 0 0 0 3.5,7 V9" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Path.Style>
+                    </Path>
+                    <Path Fill="{StaticResource H.Ink}">
+                        <Path.Data>
+                            <RectangleGeometry Rect="8,10.5,12,10" RadiusX="1.5" RadiusY="1.5" />
+                        </Path.Data>
+                    </Path>
+                </Canvas>
+            </Button>
+            <!-- тип двери шрифтом Nasalization — установленным в системе, не встроенным: встраивание в программу требует
+                 отдельной лицензии Typodermic (Application license); где шрифта нет — Segoe UI -->
+            <TextBlock Text="{Binding HomeTitle}" FontFamily="Nasalization, Segoe UI" FontSize="18" Foreground="#5C5E62" VerticalAlignment="Center" />
+            <!-- связь с SolidWorks: точка и волны по обе стороны; пока связь есть — волны по очереди расходятся от точки -->
+            <Canvas Width="44" Height="22" VerticalAlignment="Center" Margin="36,1,0,0" ToolTip="{Binding SyncDetail}" Background="Transparent">
+                <Path x:Name="Wave1" Style="{StaticResource H.Wave}" Data="M26.46,6.99 A6,6 0 0 1 26.46,15.01 M17.54,6.99 A6,6 0 0 0 17.54,15.01">
+                    <Path.Triggers>
+                        <EventTrigger RoutedEvent="FrameworkElement.Loaded">
+                            <BeginStoryboard>
+                                <Storyboard BeginTime="0:0:0" RepeatBehavior="Forever" Timeline.DesiredFrameRate="20">
+                                    <DoubleAnimationUsingKeyFrames Storyboard.TargetProperty="Opacity" Duration="0:0:1.6">
+                                        <LinearDoubleKeyFrame Value="0.2" KeyTime="0:0:0" />
+                                        <EasingDoubleKeyFrame Value="1" KeyTime="0:0:0.35"><EasingDoubleKeyFrame.EasingFunction><SineEase /></EasingDoubleKeyFrame.EasingFunction></EasingDoubleKeyFrame>
+                                        <EasingDoubleKeyFrame Value="0.2" KeyTime="0:0:0.9"><EasingDoubleKeyFrame.EasingFunction><SineEase /></EasingDoubleKeyFrame.EasingFunction></EasingDoubleKeyFrame>
+                                        <LinearDoubleKeyFrame Value="0.2" KeyTime="0:0:1.6" />
+                                    </DoubleAnimationUsingKeyFrames>
+                                </Storyboard>
+                            </BeginStoryboard>
+                        </EventTrigger>
+                    </Path.Triggers>
+                </Path>
+                <Path x:Name="Wave2" Style="{StaticResource H.Wave}" Data="M29.43,4.31 A10,10 0 0 1 29.43,17.69 M14.57,4.31 A10,10 0 0 0 14.57,17.69">
+                    <Path.Triggers>
+                        <EventTrigger RoutedEvent="FrameworkElement.Loaded">
+                            <BeginStoryboard>
+                                <Storyboard BeginTime="0:0:0.25" RepeatBehavior="Forever" Timeline.DesiredFrameRate="20">
+                                    <DoubleAnimationUsingKeyFrames Storyboard.TargetProperty="Opacity" Duration="0:0:1.6">
+                                        <LinearDoubleKeyFrame Value="0.2" KeyTime="0:0:0" />
+                                        <EasingDoubleKeyFrame Value="1" KeyTime="0:0:0.35"><EasingDoubleKeyFrame.EasingFunction><SineEase /></EasingDoubleKeyFrame.EasingFunction></EasingDoubleKeyFrame>
+                                        <EasingDoubleKeyFrame Value="0.2" KeyTime="0:0:0.9"><EasingDoubleKeyFrame.EasingFunction><SineEase /></EasingDoubleKeyFrame.EasingFunction></EasingDoubleKeyFrame>
+                                        <LinearDoubleKeyFrame Value="0.2" KeyTime="0:0:1.6" />
+                                    </DoubleAnimationUsingKeyFrames>
+                                </Storyboard>
+                            </BeginStoryboard>
+                        </EventTrigger>
+                    </Path.Triggers>
+                </Path>
+                <Path x:Name="Wave3" Style="{StaticResource H.Wave}" Data="M32.78,1.30 A14.5,14.5 0 0 1 32.78,20.70 M11.22,1.30 A14.5,14.5 0 0 0 11.22,20.70">
+                    <Path.Triggers>
+                        <EventTrigger RoutedEvent="FrameworkElement.Loaded">
+                            <BeginStoryboard>
+                                <Storyboard BeginTime="0:0:0.5" RepeatBehavior="Forever" Timeline.DesiredFrameRate="20">
+                                    <DoubleAnimationUsingKeyFrames Storyboard.TargetProperty="Opacity" Duration="0:0:1.6">
+                                        <LinearDoubleKeyFrame Value="0.2" KeyTime="0:0:0" />
+                                        <EasingDoubleKeyFrame Value="1" KeyTime="0:0:0.35"><EasingDoubleKeyFrame.EasingFunction><SineEase /></EasingDoubleKeyFrame.EasingFunction></EasingDoubleKeyFrame>
+                                        <EasingDoubleKeyFrame Value="0.2" KeyTime="0:0:0.9"><EasingDoubleKeyFrame.EasingFunction><SineEase /></EasingDoubleKeyFrame.EasingFunction></EasingDoubleKeyFrame>
+                                        <LinearDoubleKeyFrame Value="0.2" KeyTime="0:0:1.6" />
+                                    </DoubleAnimationUsingKeyFrames>
+                                </Storyboard>
+                            </BeginStoryboard>
+                        </EventTrigger>
+                    </Path.Triggers>
+                </Path>
+                <Ellipse x:Name="Dot" Width="7" Height="7" Canvas.Left="18.5" Canvas.Top="7.5">
+                    <Ellipse.Style>
+                        <Style TargetType="Ellipse">
+                            <!-- пользователь, 16.11.2026: зелёный — передаёт в SolidWorks, оранжевый — ожидание, красный — завис, серый — нет связи -->
+                            <Setter Property="Fill" Value="#F5A623" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Link}" Value="{x:Static vm:LinkIndicator.Off}">
+                                    <Setter Property="Fill" Value="#B4B4B8" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Link}" Value="{x:Static vm:LinkIndicator.Busy}">
+                                    <Setter Property="Fill" Value="#22C55E" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Link}" Value="{x:Static vm:LinkIndicator.Hung}">
+                                    <Setter Property="Fill" Value="#E5484D" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Ellipse.Style>
+                </Ellipse>
+            </Canvas>
+        </StackPanel>
+
+        <!-- справа сверху от двери (место задаёт код по рамке двери на экране); видны после запуска, дальше — пока мышь на двери:
+             «180°» — развернуть дверь «Снаружи» ↔ «Внутри»; под ним — сторона петель и направление открывания -->
+        <StackPanel x:Name="ViewSwitch" HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="Hidden">
+            <Button x:Name="OutsideButton" Style="{StaticResource H.Float}" Opacity="0" IsHitTestVisible="False"
+                    Command="{Binding TurnHomeSideCommand}" AutomationProperties.Name="Развернуть дверь">
+                <Button.ToolTip>
+                    <TextBlock>
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Text" Value="{Binding [turn.inside], Source={x:Static loc:Strings.Instance}}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsHomeInside}" Value="True">
+                                        <Setter Property="Text" Value="{Binding [turn.outside], Source={x:Static loc:Strings.Instance}}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </Button.ToolTip>
+                <Button.RenderTransform>
+                    <TranslateTransform Y="-14" />
+                </Button.RenderTransform>
+                <!-- как значок «360°»: жирная надпись сверху, снизу залитая зелёная дуга со стрелкой вправо и хвостик справа -->
+                <Grid Width="40" Height="40">
+                    <TextBlock Text="180°" FontSize="15.5" FontWeight="Black" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="1,0,0,0" />
+                    <!-- щелчок разворачивает дверь — стрелки смотрят в другую сторону: снаружи вправо, внутри влево;
+                         основная стрелка — зелёная, вспомогательный хвостик — цвета значка (серый, под мышью — зелёный) -->
+                    <Grid RenderTransformOrigin="0.5,0.5">
+                        <Grid.Style>
+                            <Style TargetType="Grid">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsHomeInside}" Value="True">
+                                        <Setter Property="RenderTransform">
+                                            <Setter.Value>
+                                                <ScaleTransform ScaleX="-1" />
+                                            </Setter.Value>
+                                        </Setter>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Grid.Style>
+                        <Path Fill="{StaticResource H.Hover}" Data="M1.20,18.40 C2.40,28.00 10.40,34.80 19.20,34.80 L19.20,37.60 L26.80,31.60 L19.20,25.60 L19.20,28.80 C11.60,28.40 4.80,24.80 1.20,18.40 Z" />
+                        <Path Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Data="M27.60,28.40 C33.20,28.40 36.80,23.60 36.40,18.00 C39.60,24.00 37.20,32.00 30.00,33.20 Z" />
+                    </Grid>
+                </Grid>
+            </Button>
+            <Button x:Name="HingeButton" Style="{StaticResource H.Float}" Opacity="0" IsHitTestVisible="False" Margin="0,10,0,0"
+                    Command="{Binding ToggleHingeCommand}" AutomationProperties.Name="Сторона петель">
+                <Button.ToolTip>
+                    <TextBlock>
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Text" Value="{Binding [hinge.left], Source={x:Static loc:Strings.Instance}}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsHingeRight}" Value="True">
+                                        <Setter Property="Text" Value="{Binding [hinge.right], Source={x:Static loc:Strings.Instance}}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </Button.ToolTip>
+                <Button.RenderTransform>
+                    <TranslateTransform Y="-14" />
+                </Button.RenderTransform>
+                <Grid Width="40" Height="40">
+                    <Grid>
+                        <Path Data="{StaticResource G.HingeBar}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                        <Path Data="{StaticResource G.HingeBar}" Fill="#1F000000" Clip="{StaticResource G.LowerHalf}" />
+                    </Grid>
+                    <Grid>
+                        <Grid.Style>
+                            <Style TargetType="Grid">
+                                <Setter Property="Opacity" Value="1" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsHingeRight}" Value="True">
+                                        <Setter Property="Opacity" Value="0.35" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Grid.Style>
+                        <Path Data="{StaticResource G.HingeLeftArrow}">
+                            <Path.Style>
+                                <Style TargetType="Path">
+                                    <Setter Property="Fill" Value="{StaticResource H.Hover}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsHingeRight}" Value="True">
+                                            <Setter Property="Fill" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Path.Style>
+                        </Path>
+                        <Path Data="{StaticResource G.HingeLeftArrow}" Fill="#1F000000" Clip="{StaticResource G.LowerHalf}" />
+                    </Grid>
+                    <Grid>
+                        <Grid.Style>
+                            <Style TargetType="Grid">
+                                <Setter Property="Opacity" Value="0.35" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsHingeRight}" Value="True">
+                                        <Setter Property="Opacity" Value="1" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Grid.Style>
+                        <Path Data="{StaticResource G.HingeRightArrow}">
+                            <Path.Style>
+                                <Style TargetType="Path">
+                                    <Setter Property="Fill" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsHingeRight}" Value="True">
+                                            <Setter Property="Fill" Value="{StaticResource H.Hover}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Path.Style>
+                        </Path>
+                        <Path Data="{StaticResource G.HingeRightArrow}" Fill="#1F000000" Clip="{StaticResource G.LowerHalf}" />
+                    </Grid>
+                </Grid>
+            </Button>
+            <Button x:Name="SwingButton" Style="{StaticResource H.Float}" Opacity="0" IsHitTestVisible="False" Margin="0,10,0,0"
+                    Command="{Binding ToggleSwingCommand}" AutomationProperties.Name="Направление открывания">
+                <Button.ToolTip>
+                    <TextBlock>
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Text" Value="{Binding [swing.out], Source={x:Static loc:Strings.Instance}}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsSwingInward}" Value="True">
+                                        <Setter Property="Text" Value="{Binding [swing.in], Source={x:Static loc:Strings.Instance}}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </Button.ToolTip>
+                <Button.RenderTransform>
+                    <TranslateTransform Y="-14" />
+                </Button.RenderTransform>
+                <Grid Width="40" Height="40" RenderTransformOrigin="0.5,0.5">
+                    <Grid.Style>
+                        <Style TargetType="Grid">
+                            <Style.Triggers>
+                                <!-- рисунок — петли справа; у двери с петлями слева — зеркально -->
+                                <DataTrigger Binding="{Binding IsHingeRight}" Value="False">
+                                    <Setter Property="RenderTransform">
+                                        <Setter.Value>
+                                            <ScaleTransform ScaleX="-1" />
+                                        </Setter.Value>
+                                    </Setter>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Grid.Style>
+                    <Path Data="{StaticResource G.DoorLine}" StrokeThickness="2.6" StrokeLineJoin="Round"
+                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                    <Path Data="{StaticResource G.DoorKnob}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                    <Path Fill="{StaticResource H.Hover}">
+                        <Path.Style>
+                            <Style TargetType="Path">
+                                <Setter Property="Data" Value="{StaticResource G.SwingOut}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsSwingInward}" Value="True">
+                                        <Setter Property="Data" Value="{StaticResource G.SwingIn}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Path.Style>
+                    </Path>
+                </Grid>
+            </Button>
+            <!-- обновить: перечитать дверь из SolidWorks (добавили или подвинули детали) без перезапуска приложения;
+                 круговая стрелка цвета значка (серая), зелёная — только пока дверь перечитывается -->
+            <Button x:Name="RefreshButton" Opacity="0" IsHitTestVisible="False" Margin="0,10,0,0"
+                    Command="{Binding RefreshTypeCommand}" AutomationProperties.Name="Обновить из SolidWorks"
+                    ToolTip="{Binding [refresh], Source={x:Static loc:Strings.Instance}}">
+                <Button.Style>
+                    <Style TargetType="Button" BasedOn="{StaticResource H.Float}">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsTypeLoading}" Value="True">
+                                <Setter Property="Foreground" Value="{StaticResource H.Hover}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Button.Style>
+                <Button.RenderTransform>
+                    <TranslateTransform Y="-14" />
+                </Button.RenderTransform>
+                <!-- пока дверь перечитывается — значок вращается (крутит код, только на время обновления) -->
+                <Grid x:Name="RefreshIcon" Width="40" Height="40" RenderTransformOrigin="0.5,0.5">
+                    <Grid.RenderTransform>
+                        <RotateTransform />
+                    </Grid.RenderTransform>
+                    <!-- одна дуга на 300° по часовой (центр 20,20, радиус 13): от 0° (справа) до −60°; в конце — наконечник,
+                         основание поперёк дуги ровно по её середине, остриё — по ходу дуги, в просвет -->
+                    <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="3.4"
+                          StrokeStartLineCap="Round" Data="M33,20 A13,13 0 1 1 26.5,8.74" />
+                    <Path Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                          StrokeThickness="0.8" StrokeLineJoin="Round" Data="M29,4.41 L31.5,12.3 L24,13.07 Z" />
+                </Grid>
+            </Button>
+        </StackPanel>
+
+        <!-- размер двери (виден после запуска, дальше — пока мышь на двери; место задаёт код по рамке двери):
+             под дверью «− ширина +» — белым, как шестерёнка, на тёмном полу; слева «+ высота −» -->
+        <StackPanel x:Name="WidthBar" Orientation="Horizontal" Width="180" HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="Hidden"
+                    Opacity="0" IsHitTestVisible="False" MouseLeave="OnSizeBarLeave" IsKeyboardFocusWithinChanged="OnSizeBarFocus">
+            <StackPanel.RenderTransform>
+                <TranslateTransform Y="12" />
+            </StackPanel.RenderTransform>
+            <Button Style="{StaticResource H.FloatLight}" Width="50" Height="40" Click="OnWidthDown"
+                    ToolTip="{Binding [size.narrower], Source={x:Static loc:Strings.Instance}}" AutomationProperties.Name="Уменьшить ширину">
+                <ui:StrokeIcon Data="{StaticResource I.Minus}" Width="26" Height="26" Thickness="2.6" />
+            </Button>
+            <TextBlock Width="80"  FontSize="14" Foreground="#F2F2F2" TextAlignment="Center" VerticalAlignment="Center"
+                       ToolTip="{Binding [size.width], Source={x:Static loc:Strings.Instance}}"><TextBlock.Text><MultiBinding Converter="{StaticResource Fmt}"><Binding Path="[fmt.mm]" Source="{x:Static loc:Strings.Instance}" /><Binding Path="WidthShown" /></MultiBinding></TextBlock.Text></TextBlock>
+            <Button Style="{StaticResource H.FloatLight}" Width="50" Height="40" Click="OnWidthUp"
+                    ToolTip="{Binding [size.wider], Source={x:Static loc:Strings.Instance}}" AutomationProperties.Name="Увеличить ширину">
+                <ui:StrokeIcon Data="{StaticResource I.Plus}" Width="26" Height="26" Thickness="2.6" />
+            </Button>
+        </StackPanel>
+        <StackPanel x:Name="HeightBar" Width="80" HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="Hidden"
+                    Opacity="0" IsHitTestVisible="False" MouseLeave="OnSizeBarLeave" IsKeyboardFocusWithinChanged="OnSizeBarFocus">
+            <StackPanel.RenderTransform>
+                <TranslateTransform X="-12" />
+            </StackPanel.RenderTransform>
+            <Button Style="{StaticResource H.Float}" Width="50" Height="40" Click="OnHeightUp"
+                    ToolTip="{Binding [size.taller], Source={x:Static loc:Strings.Instance}}" AutomationProperties.Name="Увеличить высоту">
+                <ui:StrokeIcon Data="{StaticResource I.Plus}" Width="26" Height="26" Thickness="2.6" />
+            </Button>
+            <TextBlock  FontSize="14" Foreground="#5C5E62" TextAlignment="Center" Margin="0,6"
+                       ToolTip="{Binding [size.height], Source={x:Static loc:Strings.Instance}}"><TextBlock.Text><MultiBinding Converter="{StaticResource Fmt}"><Binding Path="[fmt.mm]" Source="{x:Static loc:Strings.Instance}" /><Binding Path="HeightShown" /></MultiBinding></TextBlock.Text></TextBlock>
+            <Button Style="{StaticResource H.Float}" Width="50" Height="40" Click="OnHeightDown"
+                    ToolTip="{Binding [size.lower], Source={x:Static loc:Strings.Instance}}" AutomationProperties.Name="Уменьшить высоту">
+                <ui:StrokeIcon Data="{StaticResource I.Minus}" Width="26" Height="26" Thickness="2.6" />
+            </Button>
+        </StackPanel>
+
+        <!-- шестерёнка «Настройки» в правом нижнем углу — открывает конфигуратор двери -->
+        <Button x:Name="SettingsButton" Style="{StaticResource H.FloatLight}" Width="48" Height="48" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,18,14"
+                Click="OnSettingsMenu" ToolTip="{Binding [menu.settings], Source={x:Static loc:Strings.Instance}}" AutomationProperties.Name="Настройки">
+            <ui:StrokeIcon Data="{StaticResource I.Gear}" Width="28" Height="28" Thickness="1.5" />
+        </Button>
+
+        <!-- панель настроек: раздел, выбранный значком в столбике справа. Выезжает, когда дверь по щелчку уехала к левому краю.
+             Без подложки — элементы парят прямо над главным окном (фон прозрачный, но ловит мышь: колесо прокручивает и над пустым местом) -->
+        <Border x:Name="SettingsPanel" CornerRadius="18" Background="Transparent" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                Margin="760,90,32,52" Opacity="0" IsHitTestVisible="False">
+            <Border.RenderTransform>
+                <TranslateTransform X="60" />
+            </Border.RenderTransform>
+            <Border Padding="26,22">
+                <Grid>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                    <!-- меню раздела «Конструкция» — над прокруткой, всегда на месте (пользователь: «меню должно оставаться на месте») -->
+                    <StackPanel x:Name="BuildMenu" Visibility="{Binding Visibility, ElementName=BuildSection}">
+                            <!-- разделы: Метал (рама, полотно), МДФ, Фурнітура; под ними — подразделы выбранного -->
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+                                <RadioButton x:Name="CatMetal" Checked="OnPageTabChecked" Style="{StaticResource H.Cat}" GroupName="HomeBuildCat" IsChecked="True" Tag="{Binding [cat.metal], Source={x:Static loc:Strings.Instance}}" AutomationProperties.Name="Метал">
+                                    <ui:StrokeIcon Data="{StaticResource I.Coil}" Width="40" Height="40" Thickness="1.5" />
+                                </RadioButton>
+                                <RadioButton x:Name="CatMdf" Checked="OnPageTabChecked" Style="{StaticResource H.Cat}" GroupName="HomeBuildCat" Tag="{Binding [cat.mdf], Source={x:Static loc:Strings.Instance}}" AutomationProperties.Name="МДФ">
+                                    <ui:StrokeIcon Data="{StaticResource I.Mdf}" Width="40" Height="40" Thickness="1.5" />
+                                </RadioButton>
+                                <RadioButton x:Name="CatHardware" Checked="OnPageTabChecked" Style="{StaticResource H.Cat}" GroupName="HomeBuildCat" Tag="{Binding [cat.hardware], Source={x:Static loc:Strings.Instance}}" AutomationProperties.Name="Фурнитура">
+                                    <ui:StrokeIcon Data="{StaticResource I.Hardware}" Width="40" Height="40" Thickness="1.5" />
+                                </RadioButton>
+                            </StackPanel>
+
+                            <Border x:Name="MetalTabs" HorizontalAlignment="Left" Visibility="{Binding IsChecked, ElementName=CatMetal, Converter={StaticResource BoolToVis}}">
+                                <StackPanel Orientation="Horizontal">
+                                    <RadioButton x:Name="TabFrame" Checked="OnPageTabChecked" Style="{StaticResource H.SubTab}" GroupName="HomeBuildTab" IsChecked="True" AutomationProperties.Name="Рама">
+                                        <StackPanel Orientation="Horizontal">
+                                            <ui:StrokeIcon Data="{StaticResource I.FramePart}" Width="18" Height="18" Thickness="1.7" Margin="0,0,7,0" />
+                                            <TextBlock Text="{Binding [tab.frame], Source={x:Static loc:Strings.Instance}}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </RadioButton>
+                                    <RadioButton x:Name="TabLeaf" Checked="OnPageTabChecked" Style="{StaticResource H.SubTab}" GroupName="HomeBuildTab" AutomationProperties.Name="Полотно">
+                                        <StackPanel Orientation="Horizontal">
+                                            <ui:StrokeIcon Data="{StaticResource I.LeafPart}" Width="18" Height="18" Thickness="1.7" Margin="0,0,7,0" />
+                                            <TextBlock Text="{Binding [tab.leaf], Source={x:Static loc:Strings.Instance}}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </RadioButton>
+                                </StackPanel>
+                            </Border>
+
+                    </StackPanel>
+                    <!-- полосы прокрутки не видно (как у Tesla); колесо мыши прокручивает. Без фокуса: рамка фокуса WPF (пунктир) рисуется
+                         поверх всего и была видна даже над крупным видом детали, когда панель скрыта --><ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Hidden" Focusable="False" FocusVisualStyle="{x:Null}">
+                        <!-- разделы тянутся на всю ширину панели, всё выровнено по левому краю -->
+                        <Grid>
+                        <!-- «Конструкция»: «Рама» (профиль стойки и порогов, толщины — прямо в поле профиля, материал и цвет)
+                             и «Полотно» (петли и цвет). Профили «парят» на панели — без подложки, с мягкой тенью снизу. Всё сразу — в SolidWorks -->
+                        <StackPanel x:Name="BuildSection">
+                            <!-- МЕТАЛ: рама и полотно -->
+                            <StackPanel x:Name="MetalPage" Visibility="{Binding IsChecked, ElementName=CatMetal, Converter={StaticResource BoolToVis}}">
+                            <!-- РАМА -->
+                            <StackPanel x:Name="FramePage" Visibility="{Binding IsChecked, ElementName=TabFrame, Converter={StaticResource BoolToVis}}">
+                            <StackPanel x:Name="PostBlock">
+                            <TextBlock Style="{StaticResource H.Sec}" Text="{Binding [sec.post], Source={x:Static loc:Strings.Instance}}" />
+                            <!-- три стойки — как стоят в двери для смотрящего (дверь левая: петлевая, верхняя, замковая; правая — наоборот),
+                                 все в одном ракурсе; под каждой — имя. Толщины — только крупно (значения общие для всех трёх стоек:
+                                 последнее изменение в любой — для всех). Задержать мышь — рука, щелчок — эта стойка крупно -->
+                            <UniformGrid Columns="3" Margin="0,4,0,6">
+                                <StackPanel>
+                                    <Grid Height="190">
+                                        <Ellipse Style="{StaticResource H.FloatShadow}" Width="160" Margin="0,0,0,6" />
+                                        <ui:ProfileFocusView x:Name="PostPicture0" Compact="True" Cursor="Arrow" Margin="0,0,0,8" AutomationProperties.Name="Профиль стойки 1" />
+                                    </Grid>
+                                    <TextBlock x:Name="PostCaption0" FontSize="13" HorizontalAlignment="Center" Margin="0,2,0,4" Foreground="{StaticResource H.Ink}" />
+                                </StackPanel>
+                                <StackPanel>
+                                    <Grid Height="190">
+                                        <Ellipse Style="{StaticResource H.FloatShadow}" Width="160" Margin="0,0,0,6" />
+                                        <ui:ProfileFocusView x:Name="PostPicture1" Compact="True" Cursor="Arrow" Margin="0,0,0,8" AutomationProperties.Name="Профиль стойки 2" />
+                                    </Grid>
+                                    <TextBlock x:Name="PostCaption1" FontSize="13" HorizontalAlignment="Center" Margin="0,2,0,4" Foreground="{StaticResource H.Ink}" />
+                                </StackPanel>
+                                <StackPanel>
+                                    <Grid Height="190">
+                                        <Ellipse Style="{StaticResource H.FloatShadow}" Width="160" Margin="0,0,0,6" />
+                                        <ui:ProfileFocusView x:Name="PostPicture2" Compact="True" Cursor="Arrow" Margin="0,0,0,8" AutomationProperties.Name="Профиль стойки 3" />
+                                    </Grid>
+                                    <TextBlock x:Name="PostCaption2" FontSize="13" HorizontalAlignment="Center" Margin="0,2,0,4" Foreground="{StaticResource H.Ink}" />
+                                </StackPanel>
+                            </UniformGrid>
+                            <StackPanel Margin="0,10,0,0">
+                                <TextBlock Text="{Binding [color], Source={x:Static loc:Strings.Instance}}" FontSize="15" Foreground="{StaticResource H.Ink}" />
+                                <!-- краски и последней — нержавейка; отмечено два цвета: RAL — стойки и пластины (и порог), нержавейка —
+                                     только порог (щелчок — вкл./выкл.); выбор — в коде (OnPostColorPick), отметки — по модели -->
+                                <ListBox x:Name="PostColors" Style="{StaticResource H.CaptionedSwatches}" SelectionMode="Multiple" ItemsSource="{Binding FrameSwatches}"
+                                         ItemTemplate="{StaticResource H.PowderDot}" AutomationProperties.Name="Цвет: стойки"
+                                         PreviewMouseLeftButtonDown="OnPostColorPick" Loaded="OnPostColorsLoaded" />
+                            </StackPanel>
+                            </StackPanel>
+
+                            <StackPanel x:Name="SillBlock">
+                            <TextBlock Style="{StaticResource H.Sec}" Text="{Binding [sec.sill], Source={x:Static loc:Strings.Instance}}" />
+                            <!-- профили порога: парят без подложки; выбранный — зелёное название; у каждого свои толщины -->
+                            <ListBox x:Name="SillList" FocusVisualStyle="{x:Null}" ItemsSource="{Binding SillCards}" SelectedItem="{Binding SelectedSillCard}" Background="Transparent" BorderThickness="0" Padding="0"
+                                     AutomationProperties.Name="Профиль порога">
+                                <!-- без своей прокрутки — колесо мыши прокручивает панель -->
+                                <ListBox.Template>
+                                    <ControlTemplate TargetType="ListBox">
+                                        <ItemsPresenter />
+                                    </ControlTemplate>
+                                </ListBox.Template>
+                                <ListBox.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <UniformGrid Columns="3" />
+                                    </ItemsPanelTemplate>
+                                </ListBox.ItemsPanel>
+                                <ListBox.ItemContainerStyle>
+                                    <Style TargetType="ListBoxItem">
+                                        <Setter Property="Cursor" Value="Hand" />
+                                        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                                        <Setter Property="Margin" Value="0,4,6,4" />
+                                        <Setter Property="Foreground" Value="{StaticResource H.Ink}" />
+                                        <Setter Property="Template">
+                                            <Setter.Value>
+                                                <ControlTemplate TargetType="ListBoxItem">
+                                                    <Border Background="Transparent">
+                                                        <ContentPresenter />
+                                                    </Border>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter Property="Foreground" Value="#22C55E" />
+                                                        </Trigger>
+                                                        <Trigger Property="IsSelected" Value="True">
+                                                            <Setter Property="Foreground" Value="{StaticResource H.Hover}" />
+                                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </Style>
+                                </ListBox.ItemContainerStyle>
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel AutomationProperties.Name="{Binding Title}">
+                                            <Grid Height="190">
+                                                <Ellipse Style="{StaticResource H.FloatShadow}" Width="160" Margin="0,0,0,6" />
+                                                <!-- порог по модели, как стойка (снаружи — краска, внутри — металл); без SolidWorks — готовый рисунок -->
+                                                <ui:IsoPartView x:Name="SillIso" Part="{Binding Part}" ColorKey="{Binding ColorKey}" Plain="True" Cursor="Arrow"
+                                                                Margin="4,4,4,10" />
+                                                <ui:ProfileFocusView Compact="True" Tag="{Binding Height}" Visibility="Collapsed" Cursor="Arrow" Margin="0,0,0,8" Loaded="OnSillPictureLoaded" />
+                                            </Grid>
+                                            <TextBlock FontSize="13" HorizontalAlignment="Center" Margin="0,2,0,4"
+                                                       Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ListBoxItem}}"><TextBlock.Text><MultiBinding Converter="{StaticResource Fmt}"><Binding Path="[fmt.sill]" Source="{x:Static loc:Strings.Instance}" /><Binding Path="Height" /></MultiBinding></TextBlock.Text></TextBlock>
+                                            <!-- толщины порога — только крупно (как у всех деталей: на общем виде — картинка и имя) -->
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            </StackPanel>
+
+                            <!-- петля «папа» (в раме) и сколько петель — количество задаётся здесь, полотно (петли «мама») следует за рамой -->
+                            <TextBlock Style="{StaticResource H.Sec}" Text="{Binding [sec.hinges], Source={x:Static loc:Strings.Instance}}" />
+                            <Grid Height="220" Margin="0,4,0,6">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="260" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                <Ellipse Style="{StaticResource H.FloatShadow}" Width="90" Margin="0,0,0,30" />
+                                <ui:PartView x:Name="HingePicture" Tag="hinge" Upright="True" Fill="0.62" LabelSize="12" Margin="0,4,0,40" AutomationProperties.Name="Петля папа" />
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Left" Margin="12,0,0,0">
+                                    <TextBlock Text="{Binding [hinges.count], Source={x:Static loc:Strings.Instance}}" FontSize="15" Foreground="{StaticResource H.Ink}" Margin="0,0,0,6" />
+                                    <Border Style="{StaticResource H.SegTrack}" HorizontalAlignment="Left">
+                                        <StackPanel Orientation="Horizontal">
+                                            <RadioButton Style="{StaticResource H.Seg}" GroupName="HomeHingeCount" Content="2" IsChecked="{Binding TwoHinges}" AutomationProperties.Name="2 петли" />
+                                            <RadioButton Style="{StaticResource H.Seg}" GroupName="HomeHingeCount" Content="3" IsChecked="{Binding ThreeHinges}" AutomationProperties.Name="3 петли" />
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+                            </Grid>
+                            <!-- цвет петель: те же порошковые краски, что у стоек (красится только деталь «Петля»); под выбранным — «RAL …» -->
+                            <StackPanel Margin="0,0,0,6">
+                                <TextBlock Text="{Binding [color], Source={x:Static loc:Strings.Instance}}" FontSize="15" Foreground="{StaticResource H.Ink}" />
+                                <ListBox Style="{StaticResource H.CaptionedSwatches}" ItemsSource="{Binding PowderSwatches}" SelectedItem="{Binding SelectedHingePowder}"
+                                         ItemTemplate="{StaticResource H.PowderDot}" AutomationProperties.Name="Цвет: петли" />
+                            </StackPanel>
+
+                            <!-- пластины стоек: деталь по модели; задержать мышь и щёлкнуть — крупно, с размерами детали -->
+                            <TextBlock Style="{StaticResource H.Sec}" Text="{Binding [sec.plates], Source={x:Static loc:Strings.Instance}}" />
+                            <UniformGrid x:Name="PlatePictures" Columns="3" Margin="0,4,0,6">
+                                <StackPanel>
+                                    <Grid Height="140">
+                                        <Ellipse Style="{StaticResource H.FloatShadow}" Width="110" Margin="0,0,0,4" />
+                                        <ui:PartView x:Name="PlatePicture0" Tag="0" Fill="0.55" LabelSize="11" Margin="0,0,0,8" AutomationProperties.Name="Пластина 58×32,5" />
+                                    </Grid>
+                                </StackPanel>
+                                <StackPanel>
+                                    <Grid Height="140">
+                                        <Ellipse Style="{StaticResource H.FloatShadow}" Width="110" Margin="0,0,0,4" />
+                                        <ui:PartView x:Name="PlatePicture1" Tag="1" Fill="0.55" LabelSize="11" Margin="0,0,0,8" AutomationProperties.Name="Пластина 58×100" />
+                                    </Grid>
+                                </StackPanel>
+                                <StackPanel>
+                                    <Grid Height="140">
+                                        <Ellipse Style="{StaticResource H.FloatShadow}" Width="110" Margin="0,0,0,4" />
+                                        <ui:PartView x:Name="PlatePicture2" Tag="2" Fill="0.55" LabelSize="11" Margin="0,0,0,8" AutomationProperties.Name="Пластина 58×140" />
+                                    </Grid>
+                                </StackPanel>
+                            </UniformGrid>
+                            </StackPanel>
+
+                            <!-- ПОЛОТНО -->
+                            <StackPanel x:Name="LeafPage" Visibility="{Binding IsChecked, ElementName=TabLeaf, Converter={StaticResource BoolToVis}}" Margin="0,8,0,0">
+                            <!-- обшивка — само полотно из SolidWorks (модель сцены), остальное — профилем по чертежу -->
+                            <!-- полотно — как схема полотна в чертеже: крупно, с габаритом, размерами полотна и глубиной -->
+                            <StackPanel Margin="0,4,0,8" AutomationProperties.Name="{Binding LeafSkinCard.Title}">
+                                    <TextBlock Style="{StaticResource H.Sec}" Text="{Binding [sec.leaf], Source={x:Static loc:Strings.Instance}}" />
+                                    <ui:LeafSchemeView x:Name="LeafSkinPicture" Height="440" LabelSize="13" ShowDims="False" Cursor="Arrow"
+                                                       Colored="True" LeafColor="{Binding LeafColorHex}" HingeColor="{Binding FemaleHingeColorHex}"
+                                                       AutomationProperties.Name="Полотно" />
+                                    <!-- цвет полотна — сразу под ним, как у стоек: под выбранным — «RAL …» -->
+                                    <StackPanel Margin="0,10,0,0">
+                                        <TextBlock Text="{Binding [color], Source={x:Static loc:Strings.Instance}}" FontSize="15" Foreground="{StaticResource H.Ink}" />
+                                        <ListBox Style="{StaticResource H.CaptionedSwatches}" ItemsSource="{Binding PowderSwatches}" SelectedItem="{Binding SelectedLeafPowder}"
+                                                 ItemTemplate="{StaticResource H.PowderDot}" AutomationProperties.Name="Цвет: полотна" />
+                                    </StackPanel>
+                            </StackPanel>
+                            <!-- петля «мама» (на полотне) — отдельно, как петля «папа» в «Рамі» (пользователь, 12.11.2026: петли — не на полотне):
+                                 деталь по модели и её габарит; сколько петель — как в раме (задаётся там); цвет — свой у «мама» (пользователь: «цвета у папа и мама разные») -->
+                            <TextBlock Style="{StaticResource H.Sec}" Text="{Binding [sec.hinges], Source={x:Static loc:Strings.Instance}}" />
+                            <Grid Height="220" Margin="0,4,0,6">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="260" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                <Ellipse Style="{StaticResource H.FloatShadow}" Width="90" Margin="0,0,0,30" />
+                                <ui:PartView x:Name="LeafHingePicture" Tag="hinge.female" Upright="True" Fill="0.62" LabelSize="12" Margin="0,4,0,40" AutomationProperties.Name="Петля мама" />
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Left" Margin="12,0,0,0">
+                                    <TextBlock Text="{Binding [hinges.count], Source={x:Static loc:Strings.Instance}}" FontSize="15" Foreground="{StaticResource H.Ink}" Margin="0,0,0,6" />
+                                    <Border Style="{StaticResource H.SegTrack}" HorizontalAlignment="Left" IsEnabled="False" Opacity="0.75" ToolTip="{Binding [hinges.locked], Source={x:Static loc:Strings.Instance}}" ToolTipService.ShowOnDisabled="True">
+                                        <StackPanel Orientation="Horizontal">
+                                            <RadioButton Style="{StaticResource H.Seg}" GroupName="HomeLeafHingeCount" Content="2" IsChecked="{Binding TwoHinges, Mode=OneWay}" AutomationProperties.Name="2 петли мама" />
+                                            <RadioButton Style="{StaticResource H.Seg}" GroupName="HomeLeafHingeCount" Content="3" IsChecked="{Binding ThreeHinges, Mode=OneWay}" AutomationProperties.Name="3 петли мама" />
+                                        </StackPanel>
+                                    </Border>
+                                    <TextBlock Text="{Binding [hinges.locked], Source={x:Static loc:Strings.Instance}}" FontSize="12" Foreground="{StaticResource H.Mute}" TextWrapping="Wrap" MaxWidth="220" Margin="0,8,0,0" />
+                                </StackPanel>
+                            </Grid>
+                            <StackPanel Margin="0,0,0,6">
+                                <TextBlock Text="{Binding [color], Source={x:Static loc:Strings.Instance}}" FontSize="15" Foreground="{StaticResource H.Ink}" />
+                                <ListBox Style="{StaticResource H.CaptionedSwatches}" ItemsSource="{Binding PowderSwatches}" SelectedItem="{Binding SelectedFemaleHingePowder}"
+                                         ItemTemplate="{StaticResource H.PowderDot}" AutomationProperties.Name="Цвет: петли мама" />
+                            </StackPanel>
+                            <ItemsControl ItemsSource="{Binding LeafPartCards}" Focusable="False" AutomationProperties.Name="Детали полотна">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <UniformGrid Columns="3" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Margin="0,4,6,8" AutomationProperties.Name="{Binding Title}">
+                                            <Grid Height="140">
+                                                <Ellipse Style="{StaticResource H.FloatShadow}" Width="110" Margin="0,0,0,4" />
+                                                <ui:LeafPartView Part="{Binding Part}" Cursor="Arrow" Margin="0,0,0,8" />
+                                            </Grid>
+                                            <TextBlock Text="{Binding Title}" FontSize="13" HorizontalAlignment="Center" Foreground="{StaticResource H.Ink}" TextWrapping="Wrap" TextAlignment="Center" />
+                                            <TextBlock Text="{Binding Blank}" FontSize="12" HorizontalAlignment="Center" Foreground="{StaticResource H.Mute}" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Text="{Binding [leaf.parts.note], Source={x:Static loc:Strings.Instance}}" FontSize="12" Foreground="{StaticResource H.Mute}" TextWrapping="Wrap" Margin="0,0,0,10" />
+                            </StackPanel>
+                            </StackPanel>
+
+                            <!-- МДФ: накладка, лиштва, фрамуга, погонажний комплект -->
+                            <StackPanel x:Name="MdfPage" Visibility="{Binding IsChecked, ElementName=CatMdf, Converter={StaticResource BoolToVis}}">
+                            <Border HorizontalAlignment="Left">
+                                <StackPanel Orientation="Horizontal">
+                                    <RadioButton Style="{StaticResource H.SubTab}" GroupName="HomeMdfTab" IsChecked="True" AutomationProperties.Name="Накладка">
+                                        <StackPanel Orientation="Horizontal">
+                                            <ui:StrokeIcon Data="{StaticResource I.Overlay}" Width="18" Height="18" Thickness="1.7" Margin="0,0,7,0" />
+                                            <TextBlock Text="{Binding [mdf.overlay], Source={x:Static loc:Strings.Instance}}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </RadioButton>
+                                    <RadioButton Style="{StaticResource H.SubTab}" GroupName="HomeMdfTab" AutomationProperties.Name="Лиштва">
+                                        <StackPanel Orientation="Horizontal">
+                                            <ui:StrokeIcon Data="{StaticResource I.Architrave}" Width="18" Height="18" Thickness="1.7" Margin="0,0,7,0" />
+                                            <TextBlock Text="{Binding [mdf.architrave], Source={x:Static loc:Strings.Instance}}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </RadioButton>
+                                    <RadioButton Style="{StaticResource H.SubTab}" GroupName="HomeMdfTab" AutomationProperties.Name="Фрамуга">
+                                        <StackPanel Orientation="Horizontal">
+                                            <ui:StrokeIcon Data="{StaticResource I.Transom}" Width="18" Height="18" Thickness="1.7" Margin="0,0,7,0" />
+                                            <TextBlock Text="{Binding [mdf.transom], Source={x:Static loc:Strings.Instance}}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </RadioButton>
+                                    <RadioButton x:Name="MdfExtensionTab" Style="{StaticResource H.SubTab}" GroupName="HomeMdfTab" AutomationProperties.Name="Погонажний комплект">
+                                        <StackPanel Orientation="Horizontal">
+                                            <ui:StrokeIcon Data="{StaticResource I.Extension}" Width="18" Height="18" Thickness="1.7" Margin="0,0,7,0" />
+                                            <TextBlock Text="{Binding [mdf.extension], Source={x:Static loc:Strings.Instance}}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </RadioButton>
+                                </StackPanel>
+                            </Border>
+                            <TextBlock Text="{Binding [wip], Source={x:Static loc:Strings.Instance}}" FontSize="14" Foreground="{StaticResource H.Mute}" Margin="0,18,0,0"
+                                       Visibility="{Binding IsChecked, ElementName=MdfExtensionTab, Converter={StaticResource NotBoolToVis}}" />
+                            <!-- Погонажний комплект (пользователь, 23.11.2026): справа вверху — переключатель всего комплекта (вкл. — включён в сборке,
+                                 выкл. — погашен); ниже — основа: две карточки по модели, как стойки (монтажная планка, стартовый брус) —
+                                 это конфигурация комплекта. Основу выбирают у включённого комплекта -->
+                            <StackPanel Visibility="{Binding IsChecked, ElementName=MdfExtensionTab, Converter={StaticResource BoolToVis}}" Margin="0,14,0,0">
+                                <Grid>
+                                    <TextBlock Style="{StaticResource H.Sec}" Text="{Binding [ext.base], Source={x:Static loc:Strings.Instance}}" VerticalAlignment="Bottom" />
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" IsEnabled="{Binding MouldingKitAvailable}">
+                                        <TextBlock FontSize="13" VerticalAlignment="Center" Margin="0,0,10,0">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Text" Value="{Binding [ext.kit.off], Source={x:Static loc:Strings.Instance}}" />
+                                                    <Setter Property="Foreground" Value="{StaticResource H.Mute}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsChecked, ElementName=MouldingKitSwitch}" Value="True">
+                                                            <Setter Property="Text" Value="{Binding [ext.kit.on], Source={x:Static loc:Strings.Instance}}" />
+                                                            <Setter Property="Foreground" Value="{StaticResource H.Ink}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <ToggleButton x:Name="MouldingKitSwitch" Style="{StaticResource H.Switch}" IsChecked="{Binding MouldingKitOn}"
+                                                      AutomationProperties.Name="Погонажний комплект: увімкнути або вимкнути" />
+                                    </StackPanel>
+                                </Grid>
+                                <ListBox x:Name="MouldingList" FocusVisualStyle="{x:Null}" ItemsSource="{Binding MouldingCards}" SelectedItem="{Binding SelectedMouldingCard}"
+                                         Background="Transparent" BorderThickness="0" Padding="0" IsEnabled="{Binding MouldingCardsEnabled}" AutomationProperties.Name="Основа погонажного комплекту">
+                                    <ListBox.Template>
+                                        <ControlTemplate TargetType="ListBox">
+                                            <ItemsPresenter />
+                                        </ControlTemplate>
+                                    </ListBox.Template>
+                                    <ListBox.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <UniformGrid Columns="3" />
+                                        </ItemsPanelTemplate>
+                                    </ListBox.ItemsPanel>
+                                    <ListBox.ItemContainerStyle>
+                                        <Style TargetType="ListBoxItem">
+                                            <Setter Property="Cursor" Value="Hand" />
+                                            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                                            <Setter Property="Margin" Value="0,4,6,4" />
+                                            <Setter Property="Foreground" Value="{StaticResource H.Ink}" />
+                                            <Setter Property="Template">
+                                                <Setter.Value>
+                                                    <ControlTemplate TargetType="ListBoxItem">
+                                                        <Border Background="Transparent">
+                                                            <ContentPresenter />
+                                                        </Border>
+                                                        <ControlTemplate.Triggers>
+                                                            <Trigger Property="IsMouseOver" Value="True">
+                                                                <Setter Property="Foreground" Value="#22C55E" />
+                                                            </Trigger>
+                                                            <Trigger Property="IsSelected" Value="True">
+                                                                <Setter Property="Foreground" Value="{StaticResource H.Hover}" />
+                                                                <Setter Property="FontWeight" Value="SemiBold" />
+                                                            </Trigger>
+                                                            <Trigger Property="IsEnabled" Value="False">
+                                                                <Setter Property="Opacity" Value="0.45" />
+                                                                <Setter Property="Cursor" Value="Arrow" />
+                                                            </Trigger>
+                                                        </ControlTemplate.Triggers>
+                                                    </ControlTemplate>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </Style>
+                                    </ListBox.ItemContainerStyle>
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel AutomationProperties.Name="{Binding Title}">
+                                                <Grid Height="190">
+                                                    <Ellipse Style="{StaticResource H.FloatShadow}" Width="160" Margin="0,0,0,6" />
+                                                    <!-- деталь по модели, как стойка (срез левой вертикальной детали); пока сетки нет — значок -->
+                                                    <ui:StrokeIcon Data="{StaticResource I.Extension}" Width="72" Height="72" Thickness="1.4" Margin="0,0,0,18"
+                                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                    <ui:ProfileFocusView Compact="True" Tag="{Binding Base}" Visibility="Collapsed" Cursor="Arrow" Margin="0,0,0,8" Loaded="OnMouldingPictureLoaded" />
+                                                </Grid>
+                                                <TextBlock Text="{Binding Title}" FontSize="13" HorizontalAlignment="Center" Margin="0,2,0,4" TextAlignment="Center" TextWrapping="Wrap"
+                                                           Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                                <TextBlock Text="{Binding [ext.kit.missing], Source={x:Static loc:Strings.Instance}}" FontSize="12" Foreground="{StaticResource H.Mute}" Margin="0,6,0,0"
+                                           Visibility="{Binding MouldingKitAvailable, Converter={StaticResource NotBoolToVis}}" />
+                                <!-- металл планки и ширина добора — у планки; в модель пока не пишутся (FramePlan) -->
+                                <Grid Margin="0,10,0,0" IsEnabled="False" Visibility="{Binding StripSizesShown, Converter={StaticResource BoolToVis}}">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="170" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions><RowDefinition /><RowDefinition /><RowDefinition /></Grid.RowDefinitions>
+                                    <TextBlock Text="{Binding [ext.metal], Source={x:Static loc:Strings.Instance}}" FontSize="14" Foreground="{StaticResource H.Ink}" VerticalAlignment="Center" />
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="0,2">
+                                        <Button Style="{StaticResource H.Float}" Width="30" Height="28" Click="OnStripMetalDown" AutomationProperties.Name="Уменьшить: металл планки">
+                                            <ui:StrokeIcon Data="{StaticResource I.Minus}" Width="14" Height="14" Thickness="2" />
+                                        </Button>
+                                        <TextBlock Style="{StaticResource H.MiniValue}" FontSize="15" Width="64"><TextBlock.Text><MultiBinding Converter="{StaticResource Fmt}"><Binding Path="[fmt.mm1]" Source="{x:Static loc:Strings.Instance}" /><Binding Path="StripMetalMm" /></MultiBinding></TextBlock.Text></TextBlock>
+                                        <Button Style="{StaticResource H.Float}" Width="30" Height="28" Click="OnStripMetalUp" AutomationProperties.Name="Увеличить: металл планки">
+                                            <ui:StrokeIcon Data="{StaticResource I.Plus}" Width="14" Height="14" Thickness="2" />
+                                        </Button>
+                                    </StackPanel>
+                                    <TextBlock Grid.Row="1" Text="{Binding [ext.width], Source={x:Static loc:Strings.Instance}}" FontSize="14" Foreground="{StaticResource H.Ink}" VerticalAlignment="Center" />
+                                    <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Margin="0,2">
+                                        <Button Style="{StaticResource H.Float}" Width="30" Height="28" Click="OnDoborWidthDown" AutomationProperties.Name="Уменьшить: ширина добора">
+                                            <ui:StrokeIcon Data="{StaticResource I.Minus}" Width="14" Height="14" Thickness="2" />
+                                        </Button>
+                                        <TextBlock Style="{StaticResource H.MiniValue}" FontSize="15" Width="64"><TextBlock.Text><MultiBinding Converter="{StaticResource Fmt}"><Binding Path="[fmt.mm1]" Source="{x:Static loc:Strings.Instance}" /><Binding Path="DoborWidthMm" /></MultiBinding></TextBlock.Text></TextBlock>
+                                        <Button Style="{StaticResource H.Float}" Width="30" Height="28" Click="OnDoborWidthUp" AutomationProperties.Name="Увеличить: ширина добора">
+                                            <ui:StrokeIcon Data="{StaticResource I.Plus}" Width="14" Height="14" Thickness="2" />
+                                        </Button>
+                                    </StackPanel>
+                                    <TextBlock Grid.Row="2" Grid.ColumnSpan="2" FontSize="13" Foreground="{StaticResource H.Mute}" Margin="0,4,0,0"><TextBlock.Text><MultiBinding Converter="{StaticResource Fmt}"><Binding Path="[ext.slot]" Source="{x:Static loc:Strings.Instance}" /><Binding Path="StripSlotMm" /></MultiBinding></TextBlock.Text></TextBlock>
+                                </Grid>
+                                <TextBlock Text="{Binding [ext.sizes.later], Source={x:Static loc:Strings.Instance}}" FontSize="12" Foreground="{StaticResource H.Mute}" Margin="0,4,0,0"
+                                           Visibility="{Binding StripSizesShown, Converter={StaticResource BoolToVis}}" />
+                            </StackPanel>
+                            </StackPanel>
+
+                            <!-- ФУРНІТУРА: ручки, вічко, замок -->
+                            <StackPanel x:Name="HardwarePage" Visibility="{Binding IsChecked, ElementName=CatHardware, Converter={StaticResource BoolToVis}}">
+                            <Border HorizontalAlignment="Left">
+                                <StackPanel Orientation="Horizontal">
+                                    <RadioButton Style="{StaticResource H.SubTab}" GroupName="HomeHwTab" IsChecked="True" AutomationProperties.Name="Ручки">
+                                        <StackPanel Orientation="Horizontal">
+                                            <ui:StrokeIcon Data="{StaticResource I.Handles}" Width="18" Height="18" Thickness="1.7" Margin="0,0,7,0" />
+                                            <TextBlock Text="{Binding [hw.handles], Source={x:Static loc:Strings.Instance}}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </RadioButton>
+                                    <RadioButton Style="{StaticResource H.SubTab}" GroupName="HomeHwTab" AutomationProperties.Name="Вічко">
+                                        <StackPanel Orientation="Horizontal">
+                                            <ui:StrokeIcon Data="{StaticResource I.Peephole}" Width="18" Height="18" Thickness="1.7" Margin="0,0,7,0" />
+                                            <TextBlock Text="{Binding [hw.peephole], Source={x:Static loc:Strings.Instance}}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </RadioButton>
+                                    <RadioButton Style="{StaticResource H.SubTab}" GroupName="HomeHwTab" AutomationProperties.Name="Замок">
+                                        <StackPanel Orientation="Horizontal">
+                                            <ui:StrokeIcon Data="{StaticResource I.DoorLock}" Width="18" Height="18" Thickness="1.7" Margin="0,0,7,0" />
+                                            <TextBlock Text="{Binding [hw.lock], Source={x:Static loc:Strings.Instance}}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </RadioButton>
+                                </StackPanel>
+                            </Border>
+                            <TextBlock Text="{Binding [wip], Source={x:Static loc:Strings.Instance}}" FontSize="14" Foreground="{StaticResource H.Mute}" Margin="0,18,0,0" />
+                            </StackPanel>
+                        </StackPanel>
+                        <!-- «Отделка»: накладки и лиштва — декоры; 3D перекрашивается сразу (цвет рамы и полотна — под профилями в «Конструкции») -->
+                        <StackPanel x:Name="FinishSection" Visibility="Collapsed">
+                            <TextBlock Text="{Binding [menu.finish], Source={x:Static loc:Strings.Instance}}" FontSize="20" Foreground="{StaticResource H.Ink}" Margin="0,0,0,4" />
+                            <TextBlock Style="{StaticResource H.Sec}" Text="{Binding [sec.overlays], Source={x:Static loc:Strings.Instance}}" />
+                            <ListBox Style="{StaticResource H.Swatches}" ItemsSource="{Binding AllFinishes}" SelectedItem="{Binding SelectedOverlayFinish}"
+                                     ItemTemplate="{StaticResource H.FinishDot}" AutomationProperties.Name="Цвет: накладки" />
+                            <TextBlock Text="{Binding SelectedOverlayFinish.Name}" FontSize="13" Foreground="{StaticResource H.Mute}" Margin="0,2,0,0" />
+                            <TextBlock Style="{StaticResource H.Sec}" Text="{Binding [sec.architrave], Source={x:Static loc:Strings.Instance}}" />
+                            <ListBox Style="{StaticResource H.Swatches}" ItemsSource="{Binding AllFinishes}" SelectedItem="{Binding SelectedArchitraveFinish}"
+                                     ItemTemplate="{StaticResource H.FinishDot}" AutomationProperties.Name="Цвет: лиштва" />
+                            <TextBlock Text="{Binding SelectedArchitraveFinish.Name}" FontSize="13" Foreground="{StaticResource H.Mute}" Margin="0,2,0,0" />
+                        </StackPanel>
+                        <!-- «Налаштування» (шестерёнка справа внизу): язык и шрифт приложения, ниже — вход в расширенный конфигуратор -->
+                        <StackPanel x:Name="SettingsSection" Visibility="Collapsed">
+                            <TextBlock Text="{Binding [settings.title], Source={x:Static loc:Strings.Instance}}" FontSize="20" Foreground="{StaticResource H.Ink}" Margin="0,0,0,4" />
+                            <TextBlock Style="{StaticResource H.Sec}" Text="{Binding [settings.language], Source={x:Static loc:Strings.Instance}}" />
+                            <Border Style="{StaticResource H.SegTrack}" HorizontalAlignment="Left">
+                                <StackPanel Orientation="Horizontal">
+                                    <RadioButton Style="{StaticResource H.Seg}" GroupName="HomeLanguage" Content="Українська"
+                                                 IsChecked="{Binding IsUkrainian, Source={x:Static loc:Strings.Instance}}" AutomationProperties.Name="Українська" />
+                                    <RadioButton Style="{StaticResource H.Seg}" GroupName="HomeLanguage" Content="English"
+                                                 IsChecked="{Binding IsEnglish, Source={x:Static loc:Strings.Instance}}" AutomationProperties.Name="English" />
+                                </StackPanel>
+                            </Border>
+                            <TextBlock Style="{StaticResource H.Sec}" Text="{Binding [settings.font], Source={x:Static loc:Strings.Instance}}" />
+                            <!-- шрифты из установленных в системе; каждый показан своим начертанием, выбранный — зелёный -->
+                            <ListBox ItemsSource="{x:Static loc:Strings.InstalledFonts}" FocusVisualStyle="{x:Null}" SelectedItem="{Binding Font, Source={x:Static loc:Strings.Instance}}"
+                                     Background="Transparent" BorderThickness="0" Padding="0" AutomationProperties.Name="Шрифт">
+                                <ListBox.Template>
+                                    <ControlTemplate TargetType="ListBox">
+                                        <ItemsPresenter />
+                                    </ControlTemplate>
+                                </ListBox.Template>
+                                <ListBox.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <UniformGrid Columns="3" />
+                                    </ItemsPanelTemplate>
+                                </ListBox.ItemsPanel>
+                                <ListBox.ItemContainerStyle>
+                                    <Style TargetType="ListBoxItem">
+                                        <Setter Property="Cursor" Value="Hand" />
+                                        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                                        <Setter Property="Margin" Value="0,6,12,6" />
+                                        <Setter Property="Foreground" Value="{StaticResource H.Ink}" />
+                                        <Setter Property="Template">
+                                            <Setter.Value>
+                                                <ControlTemplate TargetType="ListBoxItem">
+                                                    <Border Background="Transparent">
+                                                        <ContentPresenter />
+                                                    </Border>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter Property="Foreground" Value="#22C55E" />
+                                                        </Trigger>
+                                                        <Trigger Property="IsSelected" Value="True">
+                                                            <Setter Property="Foreground" Value="{StaticResource H.Hover}" />
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </Style>
+                                </ListBox.ItemContainerStyle>
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding}" FontFamily="{Binding}" FontSize="18" />
+                                            <TextBlock Text="{Binding [settings.sample], Source={x:Static loc:Strings.Instance}}" FontFamily="{Binding}" FontSize="13" Foreground="{StaticResource H.Mute}" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <TextBlock Style="{StaticResource H.Sec}" Text="{Binding [settings.gap], Source={x:Static loc:Strings.Instance}}" />
+                            <StackPanel Orientation="Horizontal" Margin="0,2">
+                                <Button Style="{StaticResource H.Float}" Width="30" Height="28" Click="OnLeafGapDown" ToolTip="{Binding [step.less.gap], Source={x:Static loc:Strings.Instance}}" AutomationProperties.Name="Уменьшить: зазор полотна">
+                                    <ui:StrokeIcon Data="{StaticResource I.Minus}" Width="14" Height="14" Thickness="2" />
+                                </Button>
+                                <TextBlock Style="{StaticResource H.MiniValue}" FontSize="15" Width="64"><TextBlock.Text><MultiBinding Converter="{StaticResource Fmt}"><Binding Path="[fmt.mm1]" Source="{x:Static loc:Strings.Instance}" /><Binding Path="LeafGapMm" /></MultiBinding></TextBlock.Text></TextBlock>
+                                <Button Style="{StaticResource H.Float}" Width="30" Height="28" Click="OnLeafGapUp" ToolTip="{Binding [step.more.gap], Source={x:Static loc:Strings.Instance}}" AutomationProperties.Name="Увеличить: зазор полотна">
+                                    <ui:StrokeIcon Data="{StaticResource I.Plus}" Width="14" Height="14" Thickness="2" />
+                                </Button>
+                            </StackPanel>
+                            <TextBlock Text="{Binding [settings.gap.hint], Source={x:Static loc:Strings.Instance}}" FontSize="13" Foreground="{StaticResource H.Mute}" Margin="0,2,0,0" />
+                        </StackPanel>
+                        <StackPanel x:Name="HardwareSection" Visibility="Collapsed">
+                            <TextBlock Text="{Binding [menu.hardware], Source={x:Static loc:Strings.Instance}}" FontSize="20" Foreground="{StaticResource H.Ink}" Margin="0,0,0,4" />
+                            <TextBlock Text="{Binding [wip], Source={x:Static loc:Strings.Instance}}" FontSize="14" Foreground="{StaticResource H.Mute}" Margin="0,14,0,0" />
+                        </StackPanel>
+                        <StackPanel x:Name="ExportSection" Visibility="Collapsed">
+                            <TextBlock Text="{Binding [menu.export], Source={x:Static loc:Strings.Instance}}" FontSize="20" Foreground="{StaticResource H.Ink}" Margin="0,0,0,4" />
+                            <TextBlock Text="{Binding [wip], Source={x:Static loc:Strings.Instance}}" FontSize="14" Foreground="{StaticResource H.Mute}" Margin="0,14,0,0" />
+                        </StackPanel>
+                        </Grid>
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+        </Border>
+
+        <!-- меню главного экрана — столбик крупных значков справа, без подписей и без плашки (название — во всплывающей подсказке);
+             виден после запуска, дальше — пока мышь на двери или на меню (и пока дверь у левого края). Выбранный пункт — зелёный.
+             «Дом» — главный экран, остальные — дверь уезжает влево, в панели — раздел -->
+        <Grid x:Name="MenuRail" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,18,0" Opacity="0" IsHitTestVisible="False">
+            <Grid.RenderTransform>
+                <TranslateTransform X="60" />
+            </Grid.RenderTransform>
+            <StackPanel>
+            <Button x:Name="MenuHome" Style="{StaticResource H.Float}" Width="60" Height="60" Margin="0,0,0,8" Opacity="0" IsHitTestVisible="False"
+                    Click="OnHomeMenu" ToolTip="{Binding [menu.home], Source={x:Static loc:Strings.Instance}}" AutomationProperties.Name="Дом">
+                <Button.RenderTransform>
+                    <TranslateTransform X="14" />
+                </Button.RenderTransform>
+                <ui:StrokeIcon Data="{StaticResource I.Home}" Width="36" Height="36" Thickness="1.8" />
+            </Button>
+            <Button x:Name="MenuBuild" Style="{StaticResource H.Float}" Width="60" Height="60" Margin="0,0,0,8" Opacity="0" IsHitTestVisible="False"
+                    Click="OnSectionMenu" ToolTip="{Binding [menu.build], Source={x:Static loc:Strings.Instance}}" AutomationProperties.Name="Конструкция">
+                <Button.RenderTransform>
+                    <TranslateTransform X="14" />
+                </Button.RenderTransform>
+                <ui:StrokeIcon Data="{StaticResource I.Build}" Width="36" Height="36" Thickness="1.8" />
+            </Button>
+            <Button x:Name="MenuFinish" Style="{StaticResource H.Float}" Width="60" Height="60" Margin="0,0,0,8" Opacity="0" IsHitTestVisible="False"
+                    Click="OnSectionMenu" ToolTip="{Binding [menu.finish], Source={x:Static loc:Strings.Instance}}" AutomationProperties.Name="Отделка">
+                <Button.RenderTransform>
+                    <TranslateTransform X="14" />
+                </Button.RenderTransform>
+                <ui:StrokeIcon Data="{StaticResource I.Finish}" Width="36" Height="36" Thickness="1.8" />
+            </Button>
+            <Button x:Name="MenuHardware" Style="{StaticResource H.Float}" Width="60" Height="60" Margin="0,0,0,8" Opacity="0" IsHitTestVisible="False"
+                    Click="OnSectionMenu" ToolTip="{Binding [menu.hardware], Source={x:Static loc:Strings.Instance}}" AutomationProperties.Name="Фурнитура">
+                <Button.RenderTransform>
+                    <TranslateTransform X="14" />
+                </Button.RenderTransform>
+                <ui:StrokeIcon Data="{StaticResource I.Hardware}" Width="36" Height="36" Thickness="1.8" />
+            </Button>
+            <Button x:Name="MenuExport" Style="{StaticResource H.Float}" Width="60" Height="60" Margin="0,0,0,8" Opacity="0" IsHitTestVisible="False"
+                    Click="OnSectionMenu" ToolTip="{Binding [menu.export], Source={x:Static loc:Strings.Instance}}" AutomationProperties.Name="Экспорт">
+                <Button.RenderTransform>
+                    <TranslateTransform X="14" />
+                </Button.RenderTransform>
+                <ui:StrokeIcon Data="{StaticResource I.MenuExport}" Width="36" Height="36" Thickness="1.8" />
+            </Button>
+            </StackPanel>
+        </Grid>
+
+        <!-- справа сверху: кнопка питания — закрыть программу (вместо «свернуть / развернуть / закрыть»); поверх всех слоёв
+             (крупный вид профиля и пластин — прозрачные слои, раньше перехватывали щелчок). Без индикатора обмена (пользователь,
+             16.11.2026: обмен показывает индикатор связи у названия); закрытие само дожидается идущей записи -->
+        <Button Style="{StaticResource H.FloatDanger}" Width="44" Height="44" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,16,18,0"
+                Panel.ZIndex="100"
+                Click="OnClose" ToolTip="{Binding [power], Source={x:Static loc:Strings.Instance}}" AutomationProperties.Name="Закрыть">
+            <ui:StrokeIcon Data="{StaticResource I.Power}" Width="28" Height="28" Thickness="2.6" />
+        </Button>
+
+        <!-- стрелки у двери: предыдущий / следующий тип — тонкие шевроны без фона, видны после запуска, дальше — пока мышь в окне;
+             стоят по бокам двери и едут вместе с ней (место задаёт код по рамке двери) -->
+        <Button x:Name="PrevButton" Style="{StaticResource H.Float}" Width="56" Height="96" HorizontalAlignment="Left" VerticalAlignment="Top"
+                Opacity="0" IsHitTestVisible="False" Command="{Binding PrevTypeCommand}"
+                ToolTip="{Binding [type.prev], Source={x:Static loc:Strings.Instance}}" AutomationProperties.Name="Предыдущий тип">
+            <Button.RenderTransform>
+                <TranslateTransform X="-16" />
+            </Button.RenderTransform>
+            <ui:StrokeIcon Data="{StaticResource I.ChevronLeft}" Width="56" Height="56" Thickness="2.6" />
+        </Button>
+        <Button x:Name="NextButton" Style="{StaticResource H.Float}" Width="56" Height="96" HorizontalAlignment="Left" VerticalAlignment="Top"
+                Opacity="0" IsHitTestVisible="False" Command="{Binding NextTypeCommand}"
+                ToolTip="{Binding [type.next], Source={x:Static loc:Strings.Instance}}" AutomationProperties.Name="Следующий тип">
+            <Button.RenderTransform>
+                <TranslateTransform X="16" />
+            </Button.RenderTransform>
+            <ui:StrokeIcon Data="{StaticResource I.ChevronRight}" Width="56" Height="56" Thickness="2.6" />
+        </Button>
+
+        <!-- профиль стойки или порога крупно (задержать мышь на картинке в «Конструкції» и щёлкнуть): дверь тает, профиль вырастает из картинки — по геометрии модели,
+             размеры сечения — поля ввода на размерных линиях (Enter — в SolidWorks); Esc или щелчок мимо — назад к двери -->
+        <Grid x:Name="ProfileLayer" SizeChanged="OnBigLayerSizeChanged" Visibility="Collapsed" Background="Transparent" Focusable="True" FocusVisualStyle="{x:Null}">
+            <TextBlock x:Name="ProfileName" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,92,0,0"
+                       FontSize="26" FontWeight="SemiBold" Foreground="{StaticResource H.Ink}" AutomationProperties.Name="Деталь" />
+            <ui:ProfileFocusView x:Name="ProfileFocus" Width="1060" Height="720" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                 RenderTransformOrigin="0.5,0.5" AutomationProperties.Name="Профиль детали">
+                <ui:ProfileFocusView.RenderTransform>
+                    <ScaleTransform />
+                </ui:ProfileFocusView.RenderTransform>
+            </ui:ProfileFocusView>
+            <!-- 3D ⇄ 2D (развёртка листа): значок слева по центру окна (как на картинке пользователя); развёртка — на месте детали -->
+            <ui:FlatPatternView x:Name="ProfileFlat" Visibility="Collapsed" LabelSize="15" AutomationProperties.Name="Развёртка: профиль" />
+            <ui:ViewModeToggle x:Name="ProfileMode" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0,0,0" Toggled="OnViewModeToggled" />
+            <!-- рядом с профилем: толщина металла и краски — у стойки свои, у порога — показанного (нержавейка не красится) -->
+            <StackPanel x:Name="ProfilePostTools" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,64,0" Width="220">
+                    <TextBlock Style="{StaticResource H.Sec}" Text="{Binding [thick.metal], Source={x:Static loc:Strings.Instance}}" Margin="0,10,0,2" />
+                    <StackPanel Orientation="Horizontal" Margin="0,2">
+                        <Button Style="{StaticResource H.Float}" Width="30" Height="28" Click="OnPostMetalDown" ToolTip="{Binding [step.less], Source={x:Static loc:Strings.Instance}}" AutomationProperties.Name="Уменьшить: металл стойки">
+                            <ui:StrokeIcon Data="{StaticResource I.Minus}" Width="14" Height="14" Thickness="2" />
+                        </Button>
+                        <TextBlock Style="{StaticResource H.MiniValue}" FontSize="15" Width="64"><TextBlock.Text><MultiBinding Converter="{StaticResource Fmt}"><Binding Path="[fmt.mm1]" Source="{x:Static loc:Strings.Instance}" /><Binding Path="PostMetalMm" /></MultiBinding></TextBlock.Text></TextBlock>
+                        <Button Style="{StaticResource H.Float}" Width="30" Height="28" Click="OnPostMetalUp" ToolTip="{Binding [step.more], Source={x:Static loc:Strings.Instance}}" AutomationProperties.Name="Увеличить: металл стойки">
+                            <ui:StrokeIcon Data="{StaticResource I.Plus}" Width="14" Height="14" Thickness="2" />
+                        </Button>
+                    </StackPanel>
+                    <TextBlock Style="{StaticResource H.Sec}" Text="{Binding [thick.paint], Source={x:Static loc:Strings.Instance}}" Margin="0,10,0,2" />
+                    <StackPanel Orientation="Horizontal" Margin="0,2">
+                        <Button Style="{StaticResource H.Float}" Width="30" Height="28" Click="OnPostPaintDown" ToolTip="{Binding [step.less.paint], Source={x:Static loc:Strings.Instance}}" AutomationProperties.Name="Уменьшить: покраска стойки">
+                            <ui:StrokeIcon Data="{StaticResource I.Minus}" Width="14" Height="14" Thickness="2" />
+                        </Button>
+                        <TextBlock Style="{StaticResource H.MiniValue}" FontSize="15" Width="64"><TextBlock.Text><MultiBinding Converter="{StaticResource Fmt}"><Binding Path="[fmt.mm2]" Source="{x:Static loc:Strings.Instance}" /><Binding Path="PostPaintMm" /></MultiBinding></TextBlock.Text></TextBlock>
+                        <Button Style="{StaticResource H.Float}" Width="30" Height="28" Click="OnPostPaintUp" ToolTip="{Binding [step.more.paint], Source={x:Static loc:Strings.Instance}}" AutomationProperties.Name="Увеличить: покраска стойки">
+                            <ui:StrokeIcon Data="{StaticResource I.Plus}" Width="14" Height="14" Thickness="2" />
+                        </Button>
+                    </StackPanel>
+            </StackPanel>
+            <StackPanel x:Name="ProfileSillTools" DataContext="{Binding SelectedSillCard}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,64,0" Width="220" Visibility="Collapsed">
+                    <TextBlock Style="{StaticResource H.Sec}" Text="{Binding [thick.metal], Source={x:Static loc:Strings.Instance}}" Margin="0,10,0,2" />
+                    <StackPanel Orientation="Horizontal" Margin="0,2">
+                        <Button Style="{StaticResource H.Float}" Width="30" Height="28" Click="OnCardMetalDown" ToolTip="{Binding [step.less], Source={x:Static loc:Strings.Instance}}" AutomationProperties.Name="Уменьшить: металл порога">
+                            <ui:StrokeIcon Data="{StaticResource I.Minus}" Width="14" Height="14" Thickness="2" />
+                        </Button>
+                        <TextBlock Style="{StaticResource H.MiniValue}" FontSize="15" Width="64"><TextBlock.Text><MultiBinding Converter="{StaticResource Fmt}"><Binding Path="[fmt.mm1]" Source="{x:Static loc:Strings.Instance}" /><Binding Path="MetalMm" /></MultiBinding></TextBlock.Text></TextBlock>
+                        <Button Style="{StaticResource H.Float}" Width="30" Height="28" Click="OnCardMetalUp" ToolTip="{Binding [step.more], Source={x:Static loc:Strings.Instance}}" AutomationProperties.Name="Увеличить: металл порога">
+                            <ui:StrokeIcon Data="{StaticResource I.Plus}" Width="14" Height="14" Thickness="2" />
+                        </Button>
+                    </StackPanel>
+                    <TextBlock Style="{StaticResource H.Sec}" Text="{Binding [thick.paint], Source={x:Static loc:Strings.Instance}}" Margin="0,10,0,2" />
+                    <StackPanel Orientation="Horizontal" Margin="0,2" IsEnabled="{Binding PaintEnabled}">
+                        <Button Style="{StaticResource H.Float}" Width="30" Height="28" Click="OnCardPaintDown" ToolTip="{Binding [step.less.paint], Source={x:Static loc:Strings.Instance}}" AutomationProperties.Name="Уменьшить: покраска порога">
+                            <ui:StrokeIcon Data="{StaticResource I.Minus}" Width="14" Height="14" Thickness="2" />
+                        </Button>
+                        <TextBlock Style="{StaticResource H.MiniValue}" FontSize="15" Width="64"><TextBlock.Text><MultiBinding Converter="{StaticResource Fmt}"><Binding Path="[fmt.mm2]" Source="{x:Static loc:Strings.Instance}" /><Binding Path="PaintMm" /></MultiBinding></TextBlock.Text></TextBlock>
+                        <Button Style="{StaticResource H.Float}" Width="30" Height="28" Click="OnCardPaintUp" ToolTip="{Binding [step.more.paint], Source={x:Static loc:Strings.Instance}}" AutomationProperties.Name="Увеличить: покраска порога">
+                            <ui:StrokeIcon Data="{StaticResource I.Plus}" Width="14" Height="14" Thickness="2" />
+                        </Button>
+                    </StackPanel>
+            </StackPanel>
+            <!-- внизу — цвет рамы (порог красится в цвет стойки) -->
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,58">
+                <ListBox Style="{StaticResource H.Swatches}" ItemsSource="{Binding PowderSwatches}" SelectedItem="{Binding SelectedFramePowder}"
+                         ItemTemplate="{StaticResource H.PowderDot}" HorizontalAlignment="Center" AutomationProperties.Name="Цвет: рамы (в профиле)" />
+                <TextBlock Text="{Binding SelectedFramePowder.Title}" FontSize="13" Foreground="{StaticResource H.Mute}" HorizontalAlignment="Center" />
+            </StackPanel>
+            <TextBlock Text="{Binding [profile.hint], Source={x:Static loc:Strings.Instance}}" FontSize="13" Foreground="#F2F2F2"
+                       HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,26" IsHitTestVisible="False" />
+        </Grid>
+
+        <!-- пластина крупно (задержать мышь на пластине в «Рамі» и щёлкнуть): деталь по модели, справа — её размеры (Enter — в SolidWorks); Esc — назад к двери -->
+        <Grid x:Name="PlateLayer" SizeChanged="OnBigLayerSizeChanged" Visibility="Collapsed" Background="Transparent" Focusable="True" FocusVisualStyle="{x:Null}">
+            <TextBlock x:Name="PlateName" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,92,0,0"
+                       FontSize="26" FontWeight="SemiBold" Foreground="{StaticResource H.Ink}" AutomationProperties.Name="Деталь" />
+            <ui:PartView x:Name="PartFocus" Width="820" Height="600" Fill="0.6" Editable="True" HorizontalAlignment="Center" VerticalAlignment="Center"
+                         Margin="0,0,300,0" AutomationProperties.Name="Деталь крупно" />
+            <!-- 3D ⇄ 2D (развёртка листа): значок слева по центру окна (как на картинке пользователя); развёртка — на месте детали -->
+            <ui:FlatPatternView x:Name="PlateFlat" Visibility="Collapsed" LabelSize="15" AutomationProperties.Name="Развёртка: пластина" />
+            <ui:ViewModeToggle x:Name="PlateMode" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0,0,0" Toggled="OnViewModeToggled" />
+            <!-- колонка справа — как у стоек: толщина металла по центру по высоте, размеры детали — над ней, примечание — под ней -->
+            <Grid x:Name="PlatePanel" HorizontalAlignment="Right" Margin="0,0,64,0" Width="220">
+                <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                <StackPanel x:Name="PlateFields" VerticalAlignment="Bottom" Margin="0,0,0,8" />
+                <StackPanel x:Name="PlateSheet" Grid.Row="1" />
+                <TextBlock x:Name="PlateNote" Grid.Row="2" VerticalAlignment="Top" FontSize="13" Foreground="{StaticResource H.Mute}" TextWrapping="Wrap" Margin="0,14,0,0" />
+            </Grid>
+            <TextBlock Text="{Binding [profile.hint], Source={x:Static loc:Strings.Instance}}" FontSize="13" Foreground="#F2F2F2"
+                       HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,26" IsHitTestVisible="False" />
+        </Grid>
+
+        <!-- деталь полотна крупно (задержать мышь на карточке во вкладке «Полотно» и щёлкнуть): профиль по чертежу, полки — поля
+             на рисунке; справа — развёртка и порог (только показ: выбирается в «Рамі»); обшивка — деталь из SolidWorks; Esc — назад -->
+        <Grid x:Name="LeafLayer" SizeChanged="OnBigLayerSizeChanged" Visibility="Collapsed" Background="Transparent" Focusable="True" FocusVisualStyle="{x:Null}">
+            <TextBlock x:Name="LeafName" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,92,0,0"
+                       FontSize="26" FontWeight="SemiBold" Foreground="{StaticResource H.Ink}" AutomationProperties.Name="Деталь полотна" />
+            <ui:LeafPartView x:Name="LeafFocus" Width="820" Height="560" LabelSize="22" Editable="True" HorizontalAlignment="Center" VerticalAlignment="Center"
+                             Margin="0,0,300,0" AutomationProperties.Name="Деталь полотна крупно" />
+            <!-- полотно — во всё место слева от панели металла и краски (размеры не заходят на панель) -->
+            <!-- полотно стоя, чуть крупнее, чем во вкладке (пользователь: «поставим вертикально и чуть больше, чем на основном окне») -->
+            <ui:LeafSchemeView x:Name="LeafSkinFocus" Zoom="1.13" LabelSize="15" Horizontal="False" DimStyle="0" HorizontalAlignment="Stretch" VerticalAlignment="Top" Height="800"
+                               Colored="True" LeafColor="{Binding LeafColorHex}" HingeColor="{Binding FemaleHingeColorHex}"
+                               Margin="360,40,420,0" Visibility="Collapsed" AutomationProperties.Name="Полотно крупно" />
+            <!-- 3D ⇄ 2D (развёртка листа): значок слева по центру окна (как на картинке пользователя); развёртка — на месте детали -->
+            <ui:FlatPatternView x:Name="LeafFlat" Visibility="Collapsed" LabelSize="15" AutomationProperties.Name="Развёртка: деталь полотна" />
+            <ui:ViewModeToggle x:Name="LeafMode" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0,0,0" Toggled="OnViewModeToggled" />
+            <!-- колонка справа — как у стоек: «Метал / Фарба» по центру по высоте, развёртка детали — над ними -->
+            <Grid x:Name="LeafPanel" HorizontalAlignment="Right" Margin="0,0,64,0" Width="220">
+                <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                <StackPanel VerticalAlignment="Bottom" Margin="0,0,0,8">
+                    <TextBlock x:Name="LeafBlankTitle" Style="{StaticResource H.Sec}" Text="{Binding [leaf.blank], Source={x:Static loc:Strings.Instance}}" />
+                    <StackPanel x:Name="LeafBlankFields" />
+                </StackPanel>
+                <StackPanel Grid.Row="1">
+                    <TextBlock Style="{StaticResource H.Sec}" Text="{Binding [thick.metal], Source={x:Static loc:Strings.Instance}}" Margin="0,10,0,2" />
+                    <StackPanel Orientation="Horizontal" Margin="0,2">
+                        <Button Style="{StaticResource H.Float}" Width="30" Height="28" Click="OnLeafMetalDown" ToolTip="{Binding [step.less], Source={x:Static loc:Strings.Instance}}" AutomationProperties.Name="Уменьшить: металл полотна (крупно)">
+                            <ui:StrokeIcon Data="{StaticResource I.Minus}" Width="14" Height="14" Thickness="2" />
+                        </Button>
+                        <TextBlock Style="{StaticResource H.MiniValue}" FontSize="15" Width="64"><TextBlock.Text><MultiBinding Converter="{StaticResource Fmt}"><Binding Path="[fmt.mm1]" Source="{x:Static loc:Strings.Instance}" /><Binding Path="LeafMetalMm" /></MultiBinding></TextBlock.Text></TextBlock>
+                        <Button Style="{StaticResource H.Float}" Width="30" Height="28" Click="OnLeafMetalUp" ToolTip="{Binding [step.more], Source={x:Static loc:Strings.Instance}}" AutomationProperties.Name="Увеличить: металл полотна (крупно)">
+                            <ui:StrokeIcon Data="{StaticResource I.Plus}" Width="14" Height="14" Thickness="2" />
+                        </Button>
+                    </StackPanel>
+                    <TextBlock Style="{StaticResource H.Sec}" Text="{Binding [thick.paint], Source={x:Static loc:Strings.Instance}}" Margin="0,10,0,2" />
+                    <StackPanel Orientation="Horizontal" Margin="0,2">
+                        <Button Style="{StaticResource H.Float}" Width="30" Height="28" Click="OnLeafPaintDown" ToolTip="{Binding [step.less.paint], Source={x:Static loc:Strings.Instance}}" AutomationProperties.Name="Уменьшить: покраска полотна (крупно)">
+                            <ui:StrokeIcon Data="{StaticResource I.Minus}" Width="14" Height="14" Thickness="2" />
+                        </Button>
+                        <TextBlock Style="{StaticResource H.MiniValue}" FontSize="15" Width="64"><TextBlock.Text><MultiBinding Converter="{StaticResource Fmt}"><Binding Path="[fmt.mm2]" Source="{x:Static loc:Strings.Instance}" /><Binding Path="LeafPaintMm" /></MultiBinding></TextBlock.Text></TextBlock>
+                        <Button Style="{StaticResource H.Float}" Width="30" Height="28" Click="OnLeafPaintUp" ToolTip="{Binding [step.more.paint], Source={x:Static loc:Strings.Instance}}" AutomationProperties.Name="Увеличить: покраска полотна (крупно)">
+                            <ui:StrokeIcon Data="{StaticResource I.Plus}" Width="14" Height="14" Thickness="2" />
+                        </Button>
+                    </StackPanel>
+                </StackPanel>
+            </Grid>
+            <!-- внизу — цвет полотна, как цвет рамы у стоек (пользователь, 12.11.2026); полотно — выше, чтобы цвет помещался -->
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,58">
+                <ListBox Style="{StaticResource H.Swatches}" ItemsSource="{Binding PowderSwatches}" SelectedItem="{Binding SelectedLeafPowder}"
+                         ItemTemplate="{StaticResource H.PowderDot}" HorizontalAlignment="Center" AutomationProperties.Name="Цвет: полотна (крупно)" />
+                <TextBlock Text="{Binding SelectedLeafPowder.Title}" FontSize="13" Foreground="{StaticResource H.Mute}" HorizontalAlignment="Center" />
+            </StackPanel>
+            <TextBlock Text="{Binding [profile.hint], Source={x:Static loc:Strings.Instance}}" FontSize="13" Foreground="#F2F2F2"
+                       HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,26" IsHitTestVisible="False" />
+        </Grid>
+
+        <!-- подсказка внизу: светлая — внизу тёмный пол -->
+        <TextBlock x:Name="Hint" Text="{Binding [hint], Source={x:Static loc:Strings.Instance}}" FontSize="13" Foreground="#F2F2F2" Visibility="Hidden"
+                   HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,26" IsHitTestVisible="False" />
+        </Grid>
+    </Grid>
+</UserControl>

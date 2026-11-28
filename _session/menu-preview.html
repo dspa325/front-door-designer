@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Меню Дом и Конструкция</title>
+<style>
+  :root { --ink: #171a20; --mute: #8e8e93; --icon: #a2a2a6; --panel: #f3f3f4; --pill: #e6e6e8; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px 16px 40px; background: #dcdcdf; font-family: "Segoe UI", sans-serif; color: var(--ink); }
+  h2 { font-weight: 500; font-size: 18px; margin: 28px 0 6px; }
+  h2:first-child { margin-top: 0; }
+  p.note { margin: 0 0 12px; color: #55575c; font-size: 14px; max-width: 900px; }
+  .screen { position: relative; width: 100%; max-width: 960px; aspect-ratio: 16 / 10; border-radius: 6px; overflow: hidden;
+            background: linear-gradient(#ffffff 0%, #f6f6f6 42%, #e2e2e2 66%, #b9b9bb 100%); box-shadow: 0 6px 24px rgba(0,0,0,.18); }
+  .top { position: absolute; top: 3.5%; left: 0; right: 0; display: flex; justify-content: center; align-items: center; gap: 36px; font-size: 15px; color: #5c5e62; letter-spacing: .03em; }
+  .lock { width: 14px; height: 16px; position: relative; } .lock::before { content: ""; position: absolute; left: 3px; top: 0; width: 8px; height: 8px; border: 2px solid var(--ink); border-bottom: 0; border-radius: 5px 5px 0 0; }
+  .lock::after { content: ""; position: absolute; left: 0; bottom: 0; width: 14px; height: 9px; background: var(--ink); border-radius: 2px; }
+  .wave { width: 26px; height: 14px; border-radius: 50%; border: 2px solid #22c55e; border-top-color: transparent; border-bottom-color: transparent; position: relative; }
+  .wave::after { content: ""; position: absolute; left: 9px; top: 3px; width: 5px; height: 5px; border-radius: 50%; background: #22c55e; }
+  .door { position: absolute; bottom: 17%; width: 17%; height: 62%; background: linear-gradient(90deg, #dfe3fb, #cfd6f6); border: 6px solid #e4e7fb;
+          box-shadow: inset 0 0 0 1px #9aa0bd; transition: left .6s; }
+  .door::after { content: ""; position: absolute; right: -9px; top: 6%; width: 4px; height: 10%; background: #333; box-shadow: 0 520% 0 #333; border-radius: 2px; }
+  .floor { position: absolute; bottom: 15.5%; height: 1.4%; background: radial-gradient(rgba(0,0,0,.25), transparent 70%); }
+  .power { position: absolute; top: 3%; right: 2%; width: 22px; height: 22px; border-radius: 50%; border: 2.4px solid var(--icon); border-top-color: transparent; }
+  .power::after { content: ""; position: absolute; left: 6.5px; top: -6px; width: 2.4px; height: 10px; background: var(--icon); border-radius: 2px; }
+  .hint { position: absolute; bottom: 3.5%; left: 0; right: 0; text-align: center; font-size: 12px; color: #f2f2f2; }
+  .panel { position: absolute; top: 10%; right: 3%; bottom: 13%; border-radius: 16px; background: var(--panel); display: flex; overflow: hidden; }
+  .menu { display: flex; flex-direction: column; gap: 4px; padding: 18px 10px; }
+  .item { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 10px; font-size: 15px; color: #5c5e62; white-space: nowrap; }
+  .item.on { background: #fff; color: var(--ink); font-weight: 600; }
+  .content { flex: 1; padding: 22px 26px; border-left: 1px solid #e4e4e6; overflow: hidden; }
+  .content h3 { margin: 0 0 16px; font-size: 20px; font-weight: 500; }
+  .sec { font-size: 12px; color: var(--mute); letter-spacing: .06em; margin: 16px 0 8px; }
+  .rowv { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #e4e4e6; font-size: 15px; }
+  .rowv b { font-weight: 500; }
+  .seg { display: inline-flex; background: var(--pill); border-radius: 18px; padding: 3px; }
+  .seg span { padding: 5px 16px; border-radius: 15px; font-size: 13px; color: #5c5e62; }
+  .seg span.on { background: #fff; color: var(--ink); box-shadow: 0 1px 4px rgba(0,0,0,.15); }
+  .step { display: inline-flex; align-items: center; gap: 14px; font-size: 15px; } .step i { font-style: normal; color: var(--icon); font-size: 20px; }
+  .dock { position: absolute; bottom: 7%; left: 50%; transform: translateX(-50%); display: flex; gap: 46px; }
+  .dock .item { flex-direction: column; gap: 6px; padding: 8px 14px; font-size: 12px; color: #f2f2f2; }
+  .dock .item.on { background: rgba(255,255,255,.18); color: #fff; font-weight: 600; }
+  .rail { position: absolute; top: 12%; left: 1.5%; display: flex; flex-direction: column; gap: 10px; }
+  .rail .item { flex-direction: column; gap: 6px; padding: 10px 10px; font-size: 12px; }
+  svg.ic { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <!-- Дом: домик -->
+    <symbol id="home" viewBox="0 0 24 24"><path d="M3.5 11L12 4l8.5 7M5.5 9.5V20h13V9.5M10 20v-5.5h4V20"/></symbol>
+    <!-- Конструкция: разрез рамы — стойка с профилем и полотно -->
+    <symbol id="build" viewBox="0 0 24 24"><path d="M4 3.5h5v17H4zM9 6.5h10.5v11H9M13 9.5v5M16.5 9.5v5"/></symbol>
+  </defs>
+</svg>
+
+<h2>Вариант 1 — меню в панели настроек, слева (как настройки Tesla)</h2>
+<p class="note">«Дом» и «Конструкция» — левым столбиком внутри панели, справа от них содержимое раздела. Щелчок по двери или «Конструкция» — дверь уезжает влево и выезжает панель. «Дом» — панель уезжает, дверь возвращается в центр. Количество петель переехало сюда, в «Конструкцию».</p>
+<div class="screen">
+  <div class="top"><span class="lock"></span><span>2 ПК 63 мм</span><span class="wave"></span></div><span class="power"></span>
+  <div class="floor" style="left:6%; width:30%"></div>
+  <div class="door" style="left:12%"></div>
+  <div class="panel" style="left:43%">
+    <div class="menu">
+      <div class="item"><svg class="ic"><use href="#home"/></svg>Дом</div>
+      <div class="item on"><svg class="ic"><use href="#build"/></svg>Конструкция</div>
+    </div>
+    <div class="content">
+      <h3>Конструкция</h3>
+      <div class="sec">СТОЙКА</div>
+      <div class="rowv"><span>Металл</span><span class="step"><i>−</i><b>1,5 мм</b><i>+</i></span></div>
+      <div class="rowv"><span>Покраска</span><span class="step"><i>−</i><b>0,1 мм</b><i>+</i></span></div>
+      <div class="sec">ПОЛОТНО</div>
+      <div class="rowv"><span>Петли</span><span class="seg"><span class="on">2</span><span>3</span></span></div>
+      <div class="sec">ПОРОГ</div>
+      <div class="rowv"><span>Материал</span><span class="seg"><span class="on">Краска</span><span>Нержавейка</span></span></div>
+    </div>
+  </div>
+  <div class="hint">Потяните, чтобы повернуть · нажмите на дверь, чтобы сдвинуть</div>
+</div>
+
+<h2>Вариант 2 — нижняя полоса, как док Tesla</h2>
+<p class="note">Значки всегда видны внизу по центру, белые на тёмном полу. «Конструкция» сдвигает дверь влево и открывает панель с разделом, «Дом» возвращает главный экран.</p>
+<div class="screen">
+  <div class="top"><span class="lock"></span><span>2 ПК 63 мм</span><span class="wave"></span></div><span class="power"></span>
+  <div class="floor" style="left:6%; width:30%"></div>
+  <div class="door" style="left:12%"></div>
+  <div class="panel" style="left:43%; bottom:22%">
+    <div class="content" style="border:0">
+      <h3>Конструкция</h3>
+      <div class="sec">СТОЙКА</div>
+      <div class="rowv"><span>Металл</span><span class="step"><i>−</i><b>1,5 мм</b><i>+</i></span></div>
+      <div class="sec">ПОЛОТНО</div>
+      <div class="rowv"><span>Петли</span><span class="seg"><span class="on">2</span><span>3</span></span></div>
+      <div class="sec">ПОРОГ</div>
+      <div class="rowv"><span>Материал</span><span class="seg"><span class="on">Краска</span><span>Нержавейка</span></span></div>
+    </div>
+  </div>
+  <div class="dock">
+    <div class="item"><svg class="ic"><use href="#home"/></svg>Дом</div>
+    <div class="item on"><svg class="ic"><use href="#build"/></svg>Конструкция</div>
+  </div>
+</div>
+
+<h2>Вариант 3 — столбик у левого края окна</h2>
+<p class="note">Значки всегда видны слева сверху вниз. Дверь и панель — правее столбика.</p>
+<div class="screen">
+  <div class="top"><span class="lock"></span><span>2 ПК 63 мм</span><span class="wave"></span></div><span class="power"></span>
+  <div class="rail">
+    <div class="item"><svg class="ic"><use href="#home"/></svg>Дом</div>
+    <div class="item on"><svg class="ic"><use href="#build"/></svg>Конструкция</div>
+  </div>
+  <div class="floor" style="left:14%; width:30%"></div>
+  <div class="door" style="left:20%"></div>
+  <div class="panel" style="left:48%">
+    <div class="content" style="border:0">
+      <h3>Конструкция</h3>
+      <div class="sec">СТОЙКА</div>
+      <div class="rowv"><span>Металл</span><span class="step"><i>−</i><b>1,5 мм</b><i>+</i></span></div>
+      <div class="sec">ПОЛОТНО</div>
+      <div class="rowv"><span>Петли</span><span class="seg"><span class="on">2</span><span>3</span></span></div>
+      <div class="sec">ПОРОГ</div>
+      <div class="rowv"><span>Материал</span><span class="seg"><span class="on">Краска</span><span>Нержавейка</span></span></div>
+    </div>
+  </div>
+  <div class="hint">Потяните, чтобы повернуть · нажмите на дверь, чтобы сдвинуть</div>
+</div>
+</body>
+</html>

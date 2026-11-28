@@ -1,0 +1,9 @@
+# Сборка
+artifacts/
+bin/
+obj/
+.vs/
+*.user
+
+# Журнал прежней сессии Claude Code (около 50 МБ)
+_session/claude-project/
