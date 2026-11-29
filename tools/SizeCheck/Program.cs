@@ -96,14 +96,17 @@ try
     {
         var fitting = types.Where(t => SizeCheck.Fits(t, size)).ToList();
         if (fitting.Count == 0) continue;
-        if (!current) File.WriteAllText(varsFile, new DoorVariables(size.Width, size.Height).Format(), new UTF8Encoding(true));
         Say($"=== {size.Width}×{size.Height}");
         foreach (var type in fitting)
         {
+            // серия — своя у каждого типа: по ней общая лиштва выбирает правило
+            if (!current) File.WriteAllText(varsFile, new DoorVariables(size.Width, size.Height, type.Name.ProfileMm).Format(), new UTF8Encoding(true));
             foreach (string component in SizeCheck.Components(type))
                 CheckPart(type, component, size);
             if (!noFrames) CheckFrame(type);
             CheckKit(type, size);
+            // лиштва при --current — только для серии, что стоит в файле
+            if (!current || nowVars.SeriesMm == type.Name.ProfileMm) CheckArchitrave(type, size);
         }
     }
 }
@@ -165,6 +168,46 @@ void CheckPart(DoorType type, string component, (int Width, int Height) size)
     problems = problems.Distinct().ToList();
     if (problems.Count > 0) { failures++; Say($"  СБОЙ {label}: {string.Join("; ", problems)}"); }
     else Say($"  OK   {label}");
+}
+
+// лиштва (общая для 63 и 100, правило — по «Серія» из файла): длины в каждом виде, сечение во всех конфигурациях
+void CheckArchitrave(DoorType type, (int Width, int Height) size)
+{
+    var plan = SizeCheck.Architrave(type, size.Width, size.Height);
+    foreach (var part in plan.GroupBy(d => d.Component))
+    {
+        string label = $"{type.Configuration} · лиштва · {part.Key}";
+        if (PathOf(SizeCheck.PartFile(part.Key)) is not { } path) { Say($"  СБОЙ {label}: файла нет в модели"); failures++; continue; }
+        var doc = Open(path, 1);
+        if (doc is null) { Say($"  СБОЙ {label}: не открылся"); failures++; continue; }
+        var problems = new List<string>();
+        try
+        {
+            var eq = (EquationMgr)doc.GetEquationMgr();
+            if (!eq.LinkToFile || !string.Equals(Path.GetFullPath(eq.FilePath ?? ""), varsFile, StringComparison.OrdinalIgnoreCase))
+                problems.Add("уравнения не связаны с файлом переменных");
+            if (!eq.AutomaticSolveOrder) problems.Add("выключен автоматический порядок решения уравнений");
+            eq.UpdateValuesFromExternalEquationFile();
+            var styles = part.Where(d => d.Configuration is not null).Select(d => d.Configuration!).Distinct().ToList();
+            foreach (string cfg in styles)
+            {
+                if (((Configuration)doc.GetActiveConfiguration()).Name != cfg && !doc.ShowConfiguration2(cfg)) { problems.Add($"нет вида «{cfg}»"); continue; }
+                doc.ForceRebuild3(false);
+                foreach (var want in part.Where(d => d.Configuration is null || d.Configuration == cfg))
+                {
+                    if (doc.Parameter(want.Dimension) is not Dimension dim) { problems.Add($"{want.Dimension}: размера нет"); continue; }
+                    double got = Math.Round(dim.SystemValue * 1000, 3);
+                    checkedValues++;
+                    if (Math.Abs(got - want.ValueMm) >= 0.01) problems.Add($"[{cfg}] {want.Dimension} = {Mm(got)}, по правилу {Mm(want.ValueMm)}");
+                }
+                if (Errors(doc) is { Length: > 0 } errors) problems.Add($"[{cfg}] ошибки перестройки: {errors}");
+                if (EquationWarning(doc)) problems.Add($"[{cfg}] предупреждение на уравнениях");
+            }
+        }
+        finally { app.CloseDoc(path); }
+        if (problems.Count > 0) { failures++; Say($"  СБОЙ {label}: {string.Join("; ", problems.Distinct())}"); }
+        else Say($"  OK   {label}");
+    }
 }
 
 // погонажный комплект двери 100: каждая деталь — в конфигурациях обеих основ; затем сборка комплекта в обеих конфигурациях

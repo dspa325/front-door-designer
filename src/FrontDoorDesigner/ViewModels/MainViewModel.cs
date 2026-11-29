@@ -1509,7 +1509,8 @@ public string DimsText => $"{Config.WidthMm} × {Config.HeightMm} мм";
         // запись, решение о перечитывании сцены и пометки «что в модели» — по снимку, иначе сцена запомнит не тот порог
         var hinges = (Side: Config.Hinge, Count: Config.HingeCount);
         // монтажный размер — в файл переменных модели (если её детали считают длины уравнениями; иначе сервис файл не трогает)
-        var doorVariables = new DoorVariables(Config.WidthMm, Config.HeightMm);
+        // серия — по ней общая лиштва в модели выбирает правило 63 или 100
+        var doorVariables = new DoorVariables(Config.WidthMm, Config.HeightMm, _doorType?.Name.ProfileMm ?? _profileMm);
         int sill = Config.FrameSpec.SillHeight;
         var kit = (On: Config.MouldingKit, Base: Config.MouldingBase);
         var section = SectionOf(Config.FrameSpec);

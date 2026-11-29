@@ -1,4 +1,4 @@
-using FrontDoorDesigner.Model;
+﻿using FrontDoorDesigner.Model;
 
 namespace FrontDoorDesigner.Tests;
 
@@ -47,4 +47,15 @@ public class DoorVariablesTests
     [InlineData("просто текст")]
     [InlineData("D2@Основа = 5")]
     public void Not_an_equation_drives_nothing(string text) => Assert.Null(DoorVariables.LeftSide(text));
+
+    // Ловит: серия не пишется в файл или не читается обратно — общая лиштва в модели взяла бы чужое правило
+    [Fact]
+    public void Series_round_trips_and_counts_for_same()
+    {
+        var v = new DoorVariables(960, 2050, 100);
+        Assert.Equal("\"Ширина\"= 960\r\n\"Висота\"= 2050\r\n\"Серія\"= 100\r\n", v.Format());
+        Assert.Equal(v, DoorVariables.Parse(v.Format()));
+        Assert.False(v.Same(new DoorVariables(960, 2050, 63)));
+        Assert.Null(DoorVariables.Parse("\"Ширина\"= 960\r\n\"Висота\"= 2050\r\n")!.SeriesMm);
+    }
 }

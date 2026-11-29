@@ -52,6 +52,13 @@ public static class SizeCheck
             ? new[] { MouldingBase.Strip, MouldingBase.Brus }.SelectMany(b => MouldingKit.Plan(100, Door100.Frame(widthMm, heightMm), true, b)).ToList()
             : Array.Empty<FrameDimension>();
 
+    /// <summary>Лиштва (общая для 63 и 100): правило выбирает «Серія» из файла — проверяется по серии типа (у 90 и 3 ПК своей
+    /// лиштвы в правилах нет — пусто). Бока и верх — в каждом виде («Горизонтально», «Сіті», «Під 45»), сечение — во всех.</summary>
+    public static IReadOnlyList<FrameDimension> Architrave(DoorType type, int widthMm, int heightMm) =>
+        type.Name.Contours == 2 && type.Name.ProfileMm is 63 or 100
+            ? Model.Architrave.Plan(type.Name.ProfileMm, widthMm, heightMm)
+            : Array.Empty<FrameDimension>();
+
     /// <summary>Размеры дверей для проверки: размер модели, углы пределов типа, граница ширины 1000 / 1010 и высота 2050
     /// (правила 2 ПК 100), плюс середина. Размеры вне пределов типа для него пропускаются (<see cref="Fits"/>).</summary>
     public static IReadOnlyList<(int Width, int Height)> DefaultSizes(IEnumerable<DoorType> types)
