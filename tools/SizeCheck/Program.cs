@@ -135,6 +135,8 @@ void CheckPart(DoorType type, string component, (int Width, int Height) size)
         string linked = eq.LinkToFile ? eq.FilePath ?? "" : "";
         if (linked.Length == 0) problems.Add("уравнения не связаны с файлом");
         else if (!string.Equals(Path.GetFullPath(linked), varsFile, StringComparison.OrdinalIgnoreCase)) problems.Add($"связан с другим файлом: {linked}");
+        // ручной порядок решения уравнений даёт предупреждение на папке «Рівняння» (порог 100, 29.11.2026) — ошибки перестройки его не видят
+        if (!eq.AutomaticSolveOrder) problems.Add("выключен автоматический порядок решения уравнений");
         var driven = Enumerable.Range(0, eq.GetCount()).Where(i => !eq.get_GlobalVariable(i))
             .Select(i => DoorVariables.LeftSide(eq.get_Equation(i) ?? "")).OfType<string>().ToHashSet(StringComparer.Ordinal);
         eq.UpdateValuesFromExternalEquationFile();
@@ -155,6 +157,7 @@ void CheckPart(DoorType type, string component, (int Width, int Height) size)
                 if (Math.Abs(got - want.Mm) >= 0.01) problems.Add($"[{cfg}] {want.Dimension} = {Mm(got)}, по таблице {Mm(want.Mm)}");
             }
             if (Errors(doc) is { Length: > 0 } errors) problems.Add($"[{cfg}] ошибки перестройки: {errors}");
+            if (EquationWarning(doc)) problems.Add($"[{cfg}] предупреждение на уравнениях");
         }
     }
     finally { app.CloseDoc(path); }
@@ -203,6 +206,14 @@ static string Errors(ModelDoc2 doc)
     var warn = warnings as Array;
     return string.Join(", ", list.Select((f, i) => (Name: ((Feature)f).Name, Warn: warn is not null && i < warn.Length && Convert.ToBoolean(warn.GetValue(i))))
                                  .Where(x => !x.Warn).Select(x => x.Name));
+}
+
+// папка «Рівняння» с ошибкой или предупреждением (сами размеры при этом могут быть верными)
+static bool EquationWarning(ModelDoc2 doc)
+{
+    for (var f = (Feature?)doc.FirstFeature(); f is not null; f = (Feature?)f.GetNextFeature())
+        if (f.GetTypeName2() == "EqnFolder") return f.GetErrorCode2(out bool _) != 0;
+    return false;
 }
 
 static string Mm(double v) => v.ToString("0.###", CultureInfo.InvariantCulture);
