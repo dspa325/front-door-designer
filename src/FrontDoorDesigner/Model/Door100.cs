@@ -42,6 +42,27 @@ public static class Door100
     public static double LeafRise(IReadOnlyDictionary<string, string> configs) =>
         configs.TryGetValue(Leaf, out var leafCfg) && SillOfLeaf.Match(leafCfg) is { Success: true } m && m.Groups[1].Value != "57" ? 20 : 0;
 
+    /// <summary>На сколько верхняя стойка короче фактической рамы — своё в каждой конфигурации детали (пользователь, 29.11.2026: «у
+    /// конфигураций свои»; сняты с модели при двери 930 × 2050, рама 932). Конфигурация не из списка — 140, как было для всех.</summary>
+    public static double TopOffset(IReadOnlyDictionary<string, string> configs) =>
+        configs.TryGetValue(Top, out var c) && TopOffsets.TryGetValue(c, out var k) ? k : 140;
+
+    /// <summary>То же для порога — по его конфигурации.</summary>
+    public static double SillOffset(IReadOnlyDictionary<string, string> configs) =>
+        configs.TryGetValue(Sill, out var c) && SillOffsets.TryGetValue(c, out var k) ? k : 140;
+
+    public static readonly IReadOnlyDictionary<string, double> TopOffsets = new Dictionary<string, double>(StringComparer.Ordinal)
+    {
+        ["катаний [тип 5]"] = 140, ["катаний [В. О. тип 5]"] = 140, ["катаний [В. О. тип 1]"] = 170,
+        ["гнутий [тип 5]"] = 210, ["гнутий [В. О. тип 5]"] = 140, ["гнутий [В. О. тип 1]"] = 200,
+    };
+
+    public static readonly IReadOnlyDictionary<string, double> SillOffsets = new Dictionary<string, double>(StringComparer.Ordinal)
+    {
+        ["гнутий [57 мм]"] = 140, ["гнутий [36 мм]"] = 190, ["гнутий [20 мм]"] = 210, ["гнутий [20 мм з нахилом 15°]"] = 210,
+        ["катаний [57 мм]"] = 140, ["катаний [36 мм]"] = 140, ["катаний [20 мм]"] = 190, ["катаний [20 мм з нахилом 15°]"] = 210,
+    };
+
     /// <summary>Размеры двери 100 — строка «2 ПК 100 мм» общей таблицы типов (<see cref="DoorTypes"/>).</summary>
     public static IReadOnlyList<FrameDimension> Plan(int? profileMm, int widthMm, int heightMm, IReadOnlyDictionary<string, string> configs) =>
         profileMm != 100 ? Array.Empty<FrameDimension>()

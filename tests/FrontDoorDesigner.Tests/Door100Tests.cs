@@ -104,6 +104,47 @@ public class Door100Tests
         }
     }
 
+    // Ловит: у конфигураций верха и порога одно правило на всех — при двери 930 × 2050 (рама 932) модель стоит так (29.11.2026)
+    [Theory]
+    [InlineData("катаний [тип 5]", 792)]
+    [InlineData("катаний [В. О. тип 5]", 792)]
+    [InlineData("катаний [В. О. тип 1]", 762)]
+    [InlineData("гнутий [тип 5]", 722)]
+    [InlineData("гнутий [В. О. тип 5]", 792)]
+    [InlineData("гнутий [В. О. тип 1]", 732)]
+    public void Top_post_length_depends_on_its_configuration(string config, double at930)
+    {
+        var configs = new Dictionary<string, string>(Configs) { ["Стійка-верхня-2-ПК-100-мм"] = config };
+        Assert.Equal(at930, V(Door100.Plan(100, 930, 2050, configs), "Стійка-верхня-2-ПК-100-мм", "D2@Базова кромка"));
+    }
+
+    [Theory]
+    [InlineData("гнутий [57 мм]", 792)]
+    [InlineData("гнутий [36 мм]", 742)]
+    [InlineData("гнутий [20 мм]", 722)]
+    [InlineData("гнутий [20 мм з нахилом 15°]", 722)]
+    [InlineData("катаний [57 мм]", 792)]
+    [InlineData("катаний [36 мм]", 792)]
+    [InlineData("катаний [20 мм]", 742)]
+    [InlineData("катаний [20 мм з нахилом 15°]", 722)]
+    public void Sill_length_depends_on_its_configuration(string config, double at930)
+    {
+        var configs = new Dictionary<string, string>(Configs) { ["Поріг-2-ПК-100-мм"] = config };
+        Assert.Equal(at930, V(Door100.Plan(100, 930, 2050, configs), "Поріг-2-ПК-100-мм", "length @Ескіз1"));
+    }
+
+    // Ловит: при двери 930 × 2050 (как стоит модель) остальные детали не совпадают с моделью
+    [Fact]
+    public void At_930_the_plan_matches_the_model()
+    {
+        var plan = Door100.Plan(100, 930, 2050, Configs);
+        Assert.Equal(570, V(plan, "Закривашка", "D2@Основа"));
+        Assert.Equal(2053, V(plan, "Стійка-петльова-права-2-ПК-100-мм", "D2@Базова кромка"));
+        Assert.Equal(839.5, V(plan, "Полотно-праве-2-ПК-100-мм", "D38@Основа__"));
+        Assert.Equal(840, V(plan, "573.1-Зовнішня", "D2@Sketch 1"));
+        Assert.Equal(805, V(plan, "573.1-Внутрішня", "D1@Sketch1"));
+    }
+
     // Ловит: план двери 100 пишется не в двери 100
     [Fact]
     public void Other_series_are_skipped()

@@ -115,8 +115,9 @@ public static class DoorTypes
         static double OuterH(SizeInput s) => Door100.OuterHeight((int)Math.Round(s.HeightMm));
         return new DoorType(new DoorTypeName(2, 100), "2-ПК-100-мм", (740, 1115, 1900, 2200), new TypeSize[]
         {
-            new(PartRole.Top, "Стійка-верхня-2-ПК-100-мм.SLDASM", Door100.Top, length, s => Frame(s).WidthMm - 140),
-            new(PartRole.Sill, bottom, Door100.Sill, "length @Ескіз1", s => Frame(s).WidthMm - 140),
+            // верх и порог — своя разница в каждой конфигурации детали (Door100.TopOffsets / SillOffsets)
+            new(PartRole.Top, "Стійка-верхня-2-ПК-100-мм.SLDASM", Door100.Top, length, s => Frame(s).WidthMm - Door100.TopOffset(s.Configs)),
+            new(PartRole.Sill, bottom, Door100.Sill, "length @Ескіз1", s => Frame(s).WidthMm - Door100.SillOffset(s.Configs)),
             new(PartRole.SillCover, bottom, Door100.Cover, "D2@Основа", s => Frame(s).WidthMm - 362),   // общая «Закривашка» из «Бібліотека», конфигурация «2-ПК-100-мм»
             new(PartRole.HingePost, "Стійка-петльова-2-ПК-100-мм.SLDASM", Door100.HingePost, length, s => Frame(s).HeightMm),
             new(PartRole.LockPost, "Стійка-замкова-2-ПК-100-мм.SLDASM", Door100.LockPost, length, s => Frame(s).HeightMm),
@@ -128,6 +129,7 @@ public static class DoorTypes
             new(PartRole.InnerOverlay, overlays, Door100.Inner, "D2@Sketch1", s => Door100.InnerHeight((int)Math.Round(s.HeightMm))),
         },
         // фактическая ширина = верхняя стойка + 2 × 107 (стойки) − 74 (уши); высота — длина стоек
+        // обратный расчёт: верхняя стойка + её разница (по умолчанию 140; конфигурацию здесь не знаем — как было)
         (top, post) => MountingSize.S100FromFrame(top + 140, post));
     }
 }
