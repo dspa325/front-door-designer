@@ -24,6 +24,7 @@ public class DoorTypesTests
     [Theory]
     [InlineData("2 ПК 63 мм", "2-ПК-63-мм")]
     [InlineData("2 ПК 100 мм", "2-ПК-100-мм")]
+    [InlineData("2 ПК 90 мм", "2-ПК-90-мм")]
     [InlineData("3 ПК 100 мм", "3-ПК-100-мм")]
     [InlineData("3 ПК 120 мм", "3-ПК-120-мм")]
     public void Type_is_found_by_its_whole_name(string configuration, string door)
@@ -34,7 +35,7 @@ public class DoorTypesTests
 
     // Ловит: тип без описания (в модели ещё нет деталей) получает чужой план
     [Theory]
-    [InlineData("2 ПК 90 мм")]
+    [InlineData("2 ПК 75 мм")]
     [InlineData("За замовчуванням")]
     [InlineData(null)]
     public void Undescribed_type_writes_nothing(string? configuration)
@@ -68,6 +69,8 @@ public class DoorTypesTests
     [InlineData("2 ПК 100 мм", 740, 1900)]
     [InlineData("3 ПК 100 мм", 960, 2050)]
     [InlineData("3 ПК 120 мм", 1050, 2150)]
+    [InlineData("2 ПК 90 мм", 960, 2050)]
+    [InlineData("2 ПК 90 мм", 760, 1900)]
     public void Order_size_read_back_is_the_one_written(string configuration, int w, int h)
     {
         var type = DoorTypes.Of(configuration)!;

@@ -83,8 +83,8 @@ public static class ModelContract
             int profile = type.Name.ProfileMm;
             string t = type.Configuration;
             int width = (type.Limits.MinWidth + type.Limits.MaxWidth) / 2, height = (type.Limits.MinHeight + type.Limits.MaxHeight) / 2;
-            // планы по серии профиля (петли, конструкция, сторона, наличник…) — у 2 ПК; у 3 ПК в модели только рама
-            if (type.Name.Contours != 2)
+            // планы по серии профиля (петли, конструкция, сторона, наличник…) — у 2 ПК 63 и 100; у остальных — только размеры типа
+            if (!DoorTypes.IsSeriesPlanned(type))
             {
                 Dims(DoorTypes.Plan(type, new SizeInput(width, height, 0, HingeSide.Right, 3, noConfigs)), $"{t}: размеры двери");
                 Dims(DoorTypes.ReadPlan(type), $"{t}: чтение размера двери");

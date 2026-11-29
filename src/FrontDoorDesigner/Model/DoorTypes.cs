@@ -39,7 +39,7 @@ public static class DoorTypes
     // загиб верхнего и нижнего отгиба полотна укорачивает его на 2 × 0,026 мм (замерено по модели, 09.11.2026)
     private const double LeafFoldMm = 0.052;
 
-    public static IReadOnlyList<DoorType> All { get; } = new[] { Type63(), Type100(), Type3PK(100), Type3PK(120) };
+    public static IReadOnlyList<DoorType> All { get; } = new[] { Type63(), Type100(), Type90(), Type3PK(100), Type3PK(120) };
 
     /// <summary>Тип по имени конфигурации верхней сборки — по всему имени: «3 ПК 100 мм» — не «2 ПК 100 мм».</summary>
     public static DoorType? Of(string? configuration) =>
@@ -48,9 +48,12 @@ public static class DoorTypes
     /// <summary>Тип «2 ПК» серии профиля — для прежних планов по серии (FrameDimensions.Plan, Door100.Plan).</summary>
     public static DoorType? OfProfile(int? profileMm) => All.FirstOrDefault(t => t.Name.Contours == 2 && t.Name.ProfileMm == profileMm);
 
-    /// <summary>Что читать при загрузке типа: у 2 ПК — прежний план серии (с лицевой стойкой для наличника), у остальных — план типа.</summary>
+    /// <summary>Что читать при загрузке типа: у 2 ПК 63 и 100 — прежний план серии (с лицевой стойкой для наличника), у остальных — план типа.</summary>
     public static IReadOnlyList<FrameDimension> LoadPlan(DoorType? type) =>
-        type is { Name.Contours: 2 } ? FrameDimensions.ReadPlan(type.Name.ProfileMm) : ReadPlan(type);
+        IsSeriesPlanned(type) ? FrameDimensions.ReadPlan(type!.Name.ProfileMm) : ReadPlan(type);
+
+    /// <summary>Тип, у которого есть планы по серии профиля (петли, конструкция, сторона, наличник…): 2 ПК 63 и 2 ПК 100.</summary>
+    public static bool IsSeriesPlanned(DoorType? type) => type?.Name is { Contours: 2, ProfileMm: 63 or 100 };
 
     /// <summary>Размеры деталей типа по монтажному размеру — каждый в показанной конфигурации своей детали.</summary>
     public static IReadOnlyList<FrameDimension> Sizes(DoorType? type, SizeInput input) =>
@@ -135,6 +138,25 @@ public static class DoorTypes
         // фактическая ширина = верхняя стойка + 2 × 107 (стойки) − 74 (уши); высота — длина стоек
         // обратный расчёт: верхняя стойка + её разница (по умолчанию 140; конфигурацию здесь не знаем — как было)
         (top, post) => MountingSize.S100FromFrame(top + 140, post));
+    }
+
+    /// <summary>2 ПК 90 «ва»: по ширине модель нарисована при 960 — просвет между стойками 840 = W − 120 по таблице производства,
+    /// верх 896 (W − 64), порог 862 (W − 98), полотно 889,5 (наружная накладка W − 70 минус 0,5); полотно по высоте — при 2050
+    /// (1980 = H − 70). Стойки по таблице = высота − 1 (фактическая). Замеры с модели 29.11.2026; сопряжения порога со стойками в
+    /// сборке рамы не решаются — ширину сборка пока не отрабатывает (детали — да).</summary>
+    private static DoorType Type90()
+    {
+        const string rail = "D2@Базова кромка1", leafAssembly = "Полотно-2-ПК-90-мм.SLDASM", leaf = "Полотно-праве-2-ПК-90-мм";
+        return new DoorType(new DoorTypeName(2, 90), "2-ПК-90-мм", (740, 1115, 1900, 2200), new TypeSize[]
+        {
+            new(PartRole.Top, "Стійка-верхня-2-ПК-90-мм.SLDASM", "Стійка-верхня-2-ПК-90-мм", rail, s => s.WidthMm - 64),
+            new(PartRole.Sill, "Стійка-нижня-поріг-2-ПК-90-мм.SLDASM", "Поріг-2-ПК-90-мм", rail, s => s.WidthMm - 98),
+            new(PartRole.HingePost, "Стійка-петльова-2-ПК-90-мм.SLDASM", "Стійка-петльова-права-2-ПК-90-мм", "D2@Базова кромка", s => s.HeightMm - 1),
+            new(PartRole.LockPost, "Стійка-замкова-2-ПК-90-мм.SLDASM", "Стійка-замкова-права-2-ПК-90-мм", rail, s => s.HeightMm - 1),
+            new(PartRole.Leaf, leafAssembly, leaf, "D38@Основа__", s => s.WidthMm - 70.5),
+            new(PartRole.Leaf, leafAssembly, leaf, "D43@Основа__", s => s.HeightMm - 70),
+        },
+        (top, post) => ((int)Math.Round(top + 64), (int)Math.Round(post + 1)));
     }
 
     /// <summary>Разница верхней стойки и порога 3 ПК от ширины из заказа: просвет П-3К по таблице производства — W − 108 (фактическая
