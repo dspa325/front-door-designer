@@ -80,8 +80,10 @@ public static class PartMeshes
     {
         // имя детали — с дефисами («Полотно-праве-2-ПК-63-мм») или с пробелами (старые имена)
         static bool IsLeaf(string segment) => IsLeafName(segment.Replace('-', ' '));
+        // левое полотно 63 в модели — «Полотно-ліва-…» (сверка, 28.11.2026), у серии 100 — «Полотно-ліве-…»
         static bool IsLeafName(string segment) =>
-            segment.StartsWith("Полотно праве", StringComparison.Ordinal) || segment.StartsWith("Полотно ліве", StringComparison.Ordinal);
+            segment.StartsWith("Полотно праве", StringComparison.Ordinal) || segment.StartsWith("Полотно ліве", StringComparison.Ordinal) ||
+            segment.StartsWith("Полотно ліва", StringComparison.Ordinal);
         var all = meshes.Where(m => m.Name.Split('/').Any(IsLeaf)).ToList();
         return all.Count == 0 ? [] : all.Where(m => m.Name == all[0].Name).ToList();
     }

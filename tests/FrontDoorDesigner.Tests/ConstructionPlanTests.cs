@@ -54,9 +54,11 @@ public class ConstructionPlanTests
     public void Plan_SwitchesSillConfiguration(int h, string config) =>
         // вместе с порогом — сборка полотна: её конфигурации называются как у детали полотна, «поріг [NN мм]» (пользователь,
         // 26.11.2026: «конфигурация в сборке должна быть как у детали»); Ловит: порог сменили, а полотно осталось под прежний
+        // порог — конфигурация самой детали в её подсборке, во всех конфигурациях подсборки (у той — виды профиля); Ловит:
+        // переключается конфигурация подсборки порога, которой в модели нет, — порог остаётся прежним (сверка, 28.11.2026)
         Assert.Equal(new[]
             {
-                new ComponentConfiguration("Рама-2-ПК-63-мм.SLDASM", "Стійка-нижня-поріг-2-ПК-63-мм", config),
+                new ComponentConfiguration("Стійка-нижня-поріг-2-ПК-63-мм.SLDASM", "Поріг-2-ПК-63-мм", config) { EveryParentConfiguration = true },
                 new ComponentConfiguration("2-ПК-63-мм.SLDASM", "Полотно-2-ПК-63-мм", config),
             },
             ConstructionPlan.For(63, new FrameConstruction { SillHeight = h }, "x").Configurations);

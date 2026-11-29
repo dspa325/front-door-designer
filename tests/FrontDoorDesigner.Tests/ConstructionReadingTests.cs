@@ -99,7 +99,9 @@ public class ConstructionReadingTests
         var p = ConstructionPlan.Places(63, hinge)!;
         var w = ConstructionPlan.For(63, new FrameConstruction(), "", hinge);
         Assert.All(p.Posts.Append(p.Sill), part => Assert.Contains(w.Sheets, s => s.Part == part));
-        Assert.Contains(w.Configurations, c => c.Assembly == p.SillAssembly && c.Component == p.SillComponent);
+        // высота порога читается там же, куда пишется: конфигурация детали порога в её подсборке
+        Assert.Contains(w.Configurations, c => c.Assembly == p.SillHeightAssembly && c.Component == p.SillHeightComponent);
+        Assert.Contains(w.States, s => s.Assembly == p.SillAssembly && s.Component == p.SillComponent);   // цвет порога — состояние его узла в раме
         Assert.Contains(w.States, s => s.Assembly == p.DoorAssembly && s.Component == p.LeafNode);   // цвет полотна — состояние в сборке двери
         Assert.All(p.Hinges, h => Assert.Contains(w.Components, c => c.Assembly == p.HingeAssembly && c.Component == h));
         Assert.Null(ConstructionPlan.Places(90, hinge));

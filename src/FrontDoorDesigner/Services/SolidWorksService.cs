@@ -28,10 +28,12 @@ public sealed class SwCallException : Exception
 }
 
 /// <summary>Итог записи рамы: изменено (гашений и размеров), уже было верно, не найдено (компонент или размер),
-/// перестроено и автоматически сохранено документов, ошибки сохранения.</summary>
+/// перестроено и автоматически сохранено документов, ошибки сохранения. RebuildErrors — элементы с ошибками после
+/// перестройки: если они есть, документы не сохранены (изменения остались только в памяти SolidWorks).</summary>
 public sealed record SwDimensionResult(int Changed, int Unchanged, IReadOnlyList<string> Missing, int Rebuilt, TimeSpan Rebuild,
                                        int Saved = 0, IReadOnlyList<string>? SaveErrors = null, string Stages = "",
-                                       IReadOnlyList<string>? Items = null);   // что именно изменено — для журнала
+                                       IReadOnlyList<string>? Items = null,   // что именно изменено — для журнала
+                                       IReadOnlyList<RebuildProblem>? RebuildErrors = null);
 
 /// <summary>Конфигурации активной сборки — типы дверей. Path — файл сборки ("" если не сохранена).</summary>
 /// <summary>Конфигурации верхней сборки; Components — имена компонентов верхнего уровня (по ним видно, для каких типов
@@ -49,7 +51,7 @@ public sealed record SwProbe(bool Alive, string? Document, bool HasDoorVariables
 /// <summary>Связь с SolidWorks через COM (позднее связывание, без interop-сборок):
 /// приложение собирается и запускается и на машине без SolidWorks — тогда работает демо-режим.
 /// Все вызовы COM выполняются по одному (семафор), в фоновом потоке.</summary>
-public sealed class SolidWorksService
+public sealed partial class SolidWorksService
 {
     /// <summary>Переменная-маркер: Live Sync трогает только документы, где она есть.</summary>
     public const string MarkerVariable = EquationPlanner.Marker;
@@ -73,6 +75,13 @@ public sealed class SolidWorksService
     private readonly Dictionary<string, (string Signature, DateTime Written)> _constructionCache = new(StringComparer.OrdinalIgnoreCase);
     // виды верхней сборки уже проверены на перекрытие для этого цвета (ключ — сборка и компоненты)
     private readonly Dictionary<string, string> _upperLooksChecked = new(StringComparer.Ordinal);
+    // документы, не сохранённые из-за ошибок перестройки: следующая запись перестраивает и проверяет их заново, даже
+    // если менять нечего (размеры уже в модели) — иначе ошибка пропала бы из вида, а модель осталась бы сломанной
+    private readonly HashSet<string> _heldSaves = new(StringComparer.OrdinalIgnoreCase);
+    // размеры, которыми управляют уравнения документа (файл → время файла и имена): список уравнений читается раз, пока файл тот же
+    private readonly Dictionary<string, (DateTime Stamp, HashSet<string> Driven)> _drivenCache = new(StringComparer.OrdinalIgnoreCase);
+    // уравнение модели дало не то, что ждёт приложение: при том же запросе документ заново не перечитывается, только предупреждение
+    private readonly HashSet<string> _drivenMismatch = new(StringComparer.Ordinal);
 
     private string NameOf(object component)
     {
@@ -145,7 +154,7 @@ public sealed class SolidWorksService
     public void Disconnect()
     {
         _gate.Wait();
-        try { ForgetNames(); _missedSwitches.Clear(); _sideChains.Clear(); _sideDocumentsSynced = false; } finally { _gate.Release(); }
+        try { ForgetNames(); _missedSwitches.Clear(); _sideChains.Clear(); _heldSaves.Clear(); _drivenCache.Clear(); _drivenMismatch.Clear(); _sideDocumentsSynced = false; } finally { _gate.Release(); }
         var app = Interlocked.Exchange(ref _app, null);
         if (app is not null && Marshal.IsComObject(app)) Marshal.ReleaseComObject(app);
     }
@@ -220,7 +229,8 @@ public sealed class SolidWorksService
                                                    IReadOnlyList<FrameDimension> dimensions,
                                                    IReadOnlyList<ComponentSwitch>? afterSide = null,
                                                    ConstructionWrite? construction = null, IReadOnlyList<MateSwitch>? mates = null,
-                                                   IReadOnlyList<ComponentShift>? shifts = null, SideConfigPlan? sideConfigs = null) => Run(() =>
+                                                   IReadOnlyList<ComponentShift>? shifts = null, SideConfigPlan? sideConfigs = null,
+                                                   DoorVariables? variables = null) => Run(() =>
     {
         var app = _app ?? throw new InvalidOperationException("Нет подключения к SolidWorks.");
         var clock = Stopwatch.StartNew();   // этапы — для журнала
@@ -242,6 +252,8 @@ public sealed class SolidWorksService
         object? ByFile(string file) => byPath.FirstOrDefault(x => PartName.Same(System.IO.Path.GetFileName(x.Key), file)).Value;
         var top = byPath.FirstOrDefault(x => string.Equals(System.IO.Path.GetFileNameWithoutExtension(x.Key), topDocument, StringComparison.OrdinalIgnoreCase)).Value
                   ?? byPath.Values.FirstOrDefault(x => (Call(x, "GetTitle") as string ?? "") == topDocument);
+        // папка проекта — папка верхней сборки: документы открываются только в ней
+        string projectDir = top is null ? "" : System.IO.Path.GetDirectoryName(byPath.FirstOrDefault(x => ReferenceEquals(x.Value, top)).Key ?? "") ?? "";
         var assemblyComponents = new Dictionary<string, List<(string Name, object Component)>>(StringComparer.OrdinalIgnoreCase);
         (object Assembly, object Component)? ComponentIn(string assemblyFile, string baseName)
         {
@@ -277,8 +289,13 @@ public sealed class SolidWorksService
         {
             if (path.Length == 0) return null;
             if (byPath.TryGetValue(path, out var loaded)) return loaded;
-            // сборка хранит у погашенного компонента старый путь (папки проекта переименованы), а документ загружен по новому
-            if (!System.IO.File.Exists(path)) return LoadedPath(path, byPath.Keys) is { } moved ? byPath[moved] : null;
+            // сборка хранит у погашенного компонента старый путь (папки переименованы, проект перенесён), а документ загружен по новому
+            if (LoadedPath(path, byPath.Keys) is { } moved) return byPath[moved];
+            // открывается только файл в папке проекта: сохранённый путь может вести в другую копию модели (28.11.2026: проект на X:\,
+            // пути в сборках — на D:\; высота стоек писалась в детали с D:\ и не доходила до модели)
+            if (InProject(path, projectDir) is not { } inProject) return null;
+            if (byPath.TryGetValue(inProject, out var same)) return same;
+            path = inProject;
             var args = new object[] { path, 1, 1, "", 0, 0 };   // 1 = деталь, 1 = без диалогов
             var mods = new ParameterModifier(6); mods[4] = true; mods[5] = true;
             object? doc;
@@ -571,6 +588,42 @@ public sealed class SolidWorksService
                 unchanged++;
                 continue;
             }
+            if (cc.EveryParentConfiguration)
+            {
+                // ссылка компонента хранится в каждой конфигурации родителя отдельно: проходим все (у подсборки порога их две —
+                // виды профиля), иначе дверь, показывающая другую конфигурацию подсборки, порог не сменит. Активная возвращается.
+                var parent = (ModelDoc2)c.Assembly;
+                string was = (parent.GetActiveConfiguration() as Configuration)?.Name ?? "", now = was;
+                var failed = new List<string>();
+                try
+                {
+                    foreach (string name in (object)parent.GetConfigurationNames() as string[] ?? Array.Empty<string>())
+                    {
+                        if (name != now) { parent.ShowConfiguration2(name); now = name; }
+                        var inThis = ((object)((AssemblyDoc)parent).GetComponents(true) as object[] ?? Array.Empty<object>()).OfType<Component2>()
+                            .FirstOrDefault(x => ComponentSwitch.IsInstanceOf(x.Name2 ?? "", cc.Component));
+                        if (inThis is null) { failed.Add($"«{name}»: компонента нет"); continue; }
+                        if (inThis.ReferencedConfiguration != cc.Configuration) inThis.ReferencedConfiguration = cc.Configuration;
+                        if (inThis.ReferencedConfiguration != cc.Configuration) failed.Add($"«{name}»: не переключилась");
+                    }
+                }
+                catch (Exception ex) when (!IsDisconnect(ex)) { failed.Add(ex.Message); }
+                finally
+                {
+                    if (now != was && was.Length > 0) parent.ShowConfiguration2(was);
+                    assemblyComponents.Remove(cc.Assembly);   // объекты компонентов после смены конфигураций — заново
+                }
+                if (failed.Count > 0)
+                {
+                    missing.Add($"{cc.Component} → «{cc.Configuration}»: {string.Join("; ", failed)}");
+                    continue;
+                }
+                changed++;
+                configSwitched = true;
+                items.Add($"{cc.Component} → {cc.Configuration} (во всех конфигурациях «{System.IO.Path.GetFileNameWithoutExtension(cc.Assembly)}»)");
+                changedPaths.Add(parent.GetPathName() ?? "");
+                continue;
+            }
             try { Set(c.Component, "ReferencedConfiguration", cc.Configuration); }
             catch (TargetInvocationException ex) when (!IsDisconnect(ex))
             {
@@ -591,6 +644,34 @@ public sealed class SolidWorksService
         tSwitch = clock.ElapsedMilliseconds;
 
         Dictionary<string, List<Component2>>? shownNodes = null;   // включённые подсборки в дереве верхней сборки — для FrameDimension.Shown
+        var writtenIn = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);   // документ → конфигурация, в которую записан размер
+
+        // Правила в модели (28.11.2026): размером может управлять уравнение детали от общего файла переменных — ширины и высоты двери.
+        // Такой размер приложение не пишет (SolidWorks отвечает «успешно» и ничего не меняет): оно задаёт числа в файле, а деталь
+        // перечитывает файл и перестраивается. Расчёт приложения остаётся проверкой: не совпало — предупреждение. Модель без
+        // уравнений работает по-прежнему.
+        string variablesPath = projectDir.Length > 0 ? System.IO.Path.Combine(projectDir, DoorVariables.FileName) : "";
+        bool variablesReady = false;
+        if (variables is not null && variablesPath.Length > 0 && System.IO.File.Exists(variablesPath))
+        {
+            if (!variables.Same(DoorVariables.Parse(System.IO.File.ReadAllText(variablesPath))))
+                System.IO.File.WriteAllText(variablesPath, variables.Format(), new System.Text.UTF8Encoding(true));
+            variablesReady = true;
+        }
+        HashSet<string> DrivenIn(object doc)
+        {
+            string path = Call(doc, "GetPathName") as string ?? "";
+            DateTime stamp = path.Length > 0 && System.IO.File.Exists(path) ? System.IO.File.GetLastWriteTimeUtc(path) : default;
+            if (_drivenCache.TryGetValue(path, out var hit) && hit.Stamp == stamp) return hit.Driven;
+            var driven = new HashSet<string>(StringComparer.Ordinal);
+            if (doc is ModelDoc2 model && (object)model.GetEquationMgr() is EquationMgr equations && equations.LinkToFile)
+                for (int i = 0, n = equations.GetCount(); i < n; i++)
+                    if (!equations.get_GlobalVariable(i) && DoorVariables.LeftSide(equations.get_Equation(i) ?? "") is { } left) driven.Add(left);
+            _drivenCache[path] = (stamp, driven);
+            return driven;
+        }
+        var reloaded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);   // документы, уже перечитавшие файл переменных
+        var verifyDriven = new List<(object Doc, string Dimension, string? Configuration, double WantedMm, string What, string Key)>();
         foreach (var d in dimensions)
         {
             object? doc;
@@ -639,16 +720,42 @@ public sealed class SolidWorksService
                 unchanged++;
                 continue;
             }
+            if (DrivenIn(doc).Contains(d.Dimension))
+            {
+                string drivenPath = Call(doc, "GetPathName") as string ?? "";
+                string what = $"{label} · {d.Dimension}{(only is null ? "" : $" [{configuration}]")}";
+                string key = $"{drivenPath}|{d.Dimension}|{configuration}|{d.ValueMm.ToString("0.###", CultureInfo.InvariantCulture)}";
+                if (!variablesReady)
+                {
+                    missing.Add($"{what}: размером управляет уравнение, а файла «{DoorVariables.FileName}» в папке проекта нет — размер не изменён");
+                    continue;
+                }
+                if (_drivenMismatch.Contains(key))
+                {
+                    missing.Add($"{what}: уравнение модели даёт {current.ToString("0.###", CultureInfo.InvariantCulture)}, приложение ждёт {d.ValueMm.ToString("0.###", CultureInfo.InvariantCulture)}");
+                    continue;
+                }
+                if (reloaded.Add(drivenPath)) ((ModelDoc2)doc).GetEquationMgr().UpdateValuesFromExternalEquationFile();
+                changed++;
+                items.Add($"{what} ← {DoorVariables.FileName}");
+                changedPaths.Add(drivenPath);
+                if (only is not null) writtenIn[drivenPath] = only[0];
+                verifyDriven.Add((doc, d.Dimension, only?[0], d.ValueMm, what, key));
+                continue;
+            }
             // 2 = swSetValue_InAllConfigurations, 3 = swSetValue_InSpecificConfigurations; 0 — успех
             int status = Convert.ToInt32(Call(dim, "SetSystemValue3", d.ValueMm / 1000, only is null ? 2 : 3, only!) ?? -1, CultureInfo.InvariantCulture);
             if (status != 0) throw new InvalidOperationException($"SolidWorks не принял {d.Dimension} = {d.ValueMm} в «{label}»{(only is null ? "" : $" [{configuration}]")} (код {status}).");
             changed++;
             items.Add($"{label} {d.Dimension}{(only is null ? "" : $" [{configuration}]")} = {d.ValueMm}");
-            changedPaths.Add(Call(doc, "GetPathName") as string ?? "");
+            string writtenPath = Call(doc, "GetPathName") as string ?? "";
+            changedPaths.Add(writtenPath);
+            if (only is not null) writtenIn[writtenPath] = only[0];
         }
 
         int constructionSaved = 0;
         var saveErrors = new List<string>();
+        var rebuildErrors = new List<RebuildProblem>();   // элементы с ошибками после перестройки: с ними ничего не сохраняется
         var openedForWrite = new List<string>();   // детали, открытые без окна ради записи конструкции — для журнала
         var itemTimes = new List<(string What, long Ms)>();   // время пунктов записи конструкции — самые долгие в журнал
         var rebuildTimes = new List<(string Doc, long Ms)>();   // время перестройки документов — в журнал
@@ -662,8 +769,17 @@ public sealed class SolidWorksService
         // остальное дерево не трогается, поэтому SolidWorks не помечает его «изменён»
         var timer = Stopwatch.StartNew();
         int rebuilt = 0, saved = 0;
-        if (changed > 0 && top is not null)
+        // придержанные прошлой записью документы (ошибки перестройки) — перестроить и проверить заново
+        var held = _heldSaves.Where(byPath.ContainsKey).ToList();
+        changedPaths.UnionWith(held);
+        if ((changed > 0 || held.Count > 0) && top is not null)
         {
+            // документ мог быть перезагружен SolidWorks при смене стороны (прежний объект отключён) — берём открытый по пути
+            object? Live(string path, object doc)
+            {
+                try { _ = Call(doc, "GetTitle"); return doc; }
+                catch (Exception ex) when (ex is SwCallException or COMException) { return ((SldWorks)app).GetOpenDocumentByName(path); }
+            }
             string topPath = byPath.First(x => ReferenceEquals(x.Value, top)).Key;
             // дерево: файл каждого компонента; родитель — по имени («…/Рама 63 мм-1/Стійка…» → «…/Рама 63 мм-1»)
             if (firstTop.Count == 0) { IndexTop(); firstTop = inTop; }
@@ -684,9 +800,27 @@ public sealed class SolidWorksService
             {
                 bool part = path.EndsWith(".SLDPRT", StringComparison.OrdinalIgnoreCase);
                 var docClock = Stopwatch.StartNew();
+                // размер записан в конфигурацию, которая в самом документе не активна (правый оригинал погашенной стороны открыт без
+                // окна на своей последней конфигурации): перестраивается только активная, тело нужной остаётся прежним, и зеркало
+                // повторяет устаревшую геометрию (28.11.2026: левая стойка отставала от размера на одну запись). Делаем её активной.
+                if (part && writtenIn.TryGetValue(path, out string? writtenConfiguration) && doc is ModelDoc2 written &&
+                    (written.GetActiveConfiguration() as Configuration)?.Name is { } activeNow && activeNow != writtenConfiguration)
+                {
+                    written.ShowConfiguration2(writtenConfiguration);
+                    items.Add($"{System.IO.Path.GetFileNameWithoutExtension(path)}: активная «{writtenConfiguration}»");
+                }
                 Call(doc, "ForceRebuild3", !part);   // деталь — целиком, сборка — только свой уровень (дети уже перестроены)
                 rebuildTimes.Add((System.IO.Path.GetFileNameWithoutExtension(path), docClock.ElapsedMilliseconds));
                 rebuilt++;
+            }
+            // размеры под уравнениями: модель посчитала сама — сверяем с расчётом приложения
+            foreach (var v in verifyDriven)
+            {
+                if ((object)((ModelDoc2)v.Doc).Parameter(v.Dimension) is not Dimension after) continue;
+                double got = (v.Configuration is null ? after.SystemValue : InConfiguration(v.Doc, after, v.Dimension, v.Configuration)) * 1000;
+                if (Math.Abs(got - v.WantedMm) < 0.01) continue;
+                _drivenMismatch.Add(v.Key);
+                missing.Add($"{v.What}: уравнение модели даёт {got.ToString("0.###", CultureInfo.InvariantCulture)}, приложение ждёт {v.WantedMm.ToString("0.###", CultureInfo.InvariantCulture)}");
             }
             string projectRoot = System.IO.Path.GetDirectoryName(topPath) ?? "";
             // после переключения конфигурации подсборки (порог) файл детали остаётся в прежней активной конфигурации, а
@@ -696,6 +830,8 @@ public sealed class SolidWorksService
             // подсборки, чью активную конфигурацию сменили вслед за стороной (уже перестроены)
             saveList.AddRange(sideSaves.Where(x => !saveList.Any(y => string.Equals(y.Path, x.Path, StringComparison.OrdinalIgnoreCase))));
             if (configSwitched)
+            {
+                var shownParts = new List<(string Path, string Configuration)>();
                 foreach (var comp in Call(top, "GetComponents", false) as object[] ?? Array.Empty<object>())
                 {
                     if (Convert.ToBoolean(Call(comp, "IsSuppressed"), CultureInfo.InvariantCulture)) continue;
@@ -710,6 +846,13 @@ public sealed class SolidWorksService
                             .OrderByDescending(c => NameOf(c).Count(ch => ch == '/'))   // самый верхний контекст: в своей подсборке — её собственная активная
                             .Select(c => Get(c, "ReferencedConfiguration") as string ?? "").FirstOrDefault(r => r.Length > 0) ?? "";
                     if (referenced.Length == 0) continue;
+                    shownParts.Add((path, referenced));
+                }
+                // деталь, показанная сразу в нескольких конфигурациях («Пластина»: 58x100, 58x140 и 58x32.5 — 13 экземпляров), одной
+                // «показанной» не имеет: её активную конфигурацию не трогаем. Иначе она переключалась по кругу на каждый экземпляр, и
+                // деталь перестраивалась и сохранялась при каждой смене порога (28.11.2026)
+                foreach (var (path, referenced) in SingleConfigurations(shownParts))
+                {
                     if (!byPath.TryGetValue(path, out var partDoc) || saveList.Any(x => string.Equals(x.Path, path, StringComparison.OrdinalIgnoreCase) && x.Doc != partDoc)) continue;
                     var cm = Get(partDoc, "ConfigurationManager");
                     string current = cm is not null && Get(cm, "ActiveConfiguration") is { } ac ? Get(ac, "Name") as string ?? "" : "";
@@ -719,21 +862,28 @@ public sealed class SolidWorksService
                     items.Add($"{System.IO.Path.GetFileNameWithoutExtension(path)}: активная «{referenced}»");
                     if (!saveList.Any(x => string.Equals(x.Path, path, StringComparison.OrdinalIgnoreCase))) saveList.Add((path, partDoc));
                 }
+            }
             Call(top, "GraphicsRedraw2");
             timer.Stop();
             tRebuild = clock.ElapsedMilliseconds;
 
+            // проверка перед сохранением: ошибка перестройки хотя бы в одном документе — не сохраняется ни один (деталь
+            // без ошибок на диске разошлась бы со сборкой над ней). Изменения остаются в памяти SolidWorks, документы
+            // запоминаются: следующая запись перестроит и проверит их снова
+            foreach (var (path, doc) in saveList)
+                if (Live(path, doc) is { } live) rebuildErrors.AddRange(WhatsWrong(live, path));
+            if (rebuildErrors.Count > 0) _heldSaves.UnionWith(saveList.Select(x => x.Path));
+            else _heldSaves.Clear();
+
             // автосохранение: те же документы, по одному; библиотеки (вне папки проекта, «Фурнітура») — никогда
             foreach (var (path, doc) in saveList)
             {
+                if (rebuildErrors.Count > 0) break;
                 if (!IsProjectDocument(path, projectRoot)) continue;
                 var args = new object[] { 1, 0, 0 };   // 1 = swSaveAsOptions_Silent, без связанных документов
                 var mods = new ParameterModifier(3); mods[1] = true; mods[2] = true;
                 bool ok;
-                // документ мог быть перезагружен SolidWorks при смене стороны (прежний объект отключён) — берём открытый по пути
-                var target = doc;
-                try { _ = Call(doc, "GetTitle"); }
-                catch (COMException) { target = ((SldWorks)app).GetOpenDocumentByName(path) is { } fresh ? fresh : null; }
+                var target = Live(path, doc);
                 if (target is null) continue;   // выгружен — сохранять нечего
                 try { ok = Convert.ToBoolean(target.GetType().InvokeMember("Save3", BindingFlags.InvokeMethod, null, target, args, new[] { mods }, CultureInfo.InvariantCulture, null)); }
                 catch (TargetInvocationException) { ok = false; }
@@ -753,7 +903,7 @@ public sealed class SolidWorksService
         string stages = $"поиск и переключения {tSwitch} мс{(sideMarks.Count > 0 ? $" [{string.Join(", ", sideMarks)}]" : "")}, размеры {tFrameDims - tSwitch} мс, конструкция {tDims - tFrameDims} мс{(openedForWrite.Count > 0 ? $" (открыто без окна: {string.Join(", ", openedForWrite)})" : "")}" +
                         $"{(itemTimes.Count > 0 ? $" [дольше всех: {string.Join("; ", itemTimes.OrderByDescending(x => x.Ms).Take(6).Select(x => $"{x.What} {x.Ms} мс"))}]" : "")}" +
                         (tRebuild == 0 ? "" : $", перестройка {tRebuild - tDims} мс [{string.Join("; ", rebuildTimes.Select(x => $"{x.Doc} {x.Ms} мс"))}], сохранение {total - tRebuild} мс");
-        return new SwDimensionResult(changed, unchanged, missing, rebuilt, timer.Elapsed, saved, saveErrors, stages, items);
+        return new SwDimensionResult(changed, unchanged, missing, rebuilt, timer.Elapsed, saved, saveErrors, stages, items, rebuildErrors);
 
         // Толщина листа — через определение базовой кромки (размера толщины в деталях нет; запись через «Листовой
         // металл» ничего не меняет), компенсация габарита — размерами кромок, внешний вид — .p2m. Деталь погашенной
@@ -1155,6 +1305,9 @@ public sealed class SolidWorksService
                         if (openedChanged.Contains(file))
                         {
                             Call(doc, "ForceRebuild3", false);
+                            // перестроилась с ошибками — закрывается без сохранения (и в кэш записи не попадает: следующая
+                            // синхронизация откроет и проверит её снова)
+                            if (WhatsWrong(doc, path) is { Count: > 0 } wrong) { rebuildErrors.AddRange(wrong); continue; }
                             var args = new object[] { 1, 0, 0 };
                             var mods = new ParameterModifier(3); mods[1] = true; mods[2] = true;
                             bool ok;
@@ -1189,6 +1342,27 @@ public sealed class SolidWorksService
         string file = System.IO.Path.GetFileName(storedPath);
         var sameName = loaded.Where(x => string.Equals(System.IO.Path.GetFileName(x), file, StringComparison.OrdinalIgnoreCase)).ToList();
         return sameName.Count == 1 ? sameName[0] : null;
+    }
+
+    /// <summary>Ошибки документа после перестройки — то, что SolidWorks показывает в «Что неверно», без предупреждений.
+    /// Один вызов на документ. Спросить не удалось — тоже ошибка: непроверенный документ не сохраняется.</summary>
+    private static List<RebuildProblem> WhatsWrong(object doc, string path)
+    {
+        string file = System.IO.Path.GetFileName(path);
+        static List<T> Items<T>(object? array, Func<object, T> convert) =>
+            array is Array a ? a.Cast<object>().Select(convert).ToList() : new List<T>();
+        try
+        {
+            ((ModelDoc2)doc).Extension.GetWhatsWrong(out object features, out object codes, out object warnings);
+            return RebuildCheck.Errors(file,
+                Items(features, f => f is Feature feature ? feature.Name ?? "?" : "?"),
+                Items(codes, c => Convert.ToInt32(c, CultureInfo.InvariantCulture)),
+                Items(warnings, w => Convert.ToBoolean(w, CultureInfo.InvariantCulture)));
+        }
+        catch (Exception ex) when (!IsDisconnect(ex))
+        {
+            return new List<RebuildProblem> { new(file, $"проверка не выполнена: {ex.Message}", -1) };
+        }
     }
 
     /// <summary>Документ проекта (его можно сохранять автоматически): в папке верхней сборки, но не в «Фурнітура».
@@ -1239,7 +1413,14 @@ public sealed class SolidWorksService
             docs.TryGetValue(file, out var doc) && BaseFlange(doc) is { } flange
                 ? Math.Round(Convert.ToDouble(Get(flange.GetDefinition(), "Thickness"), CultureInfo.InvariantCulture) * 1000, 3)
                 : null);
-        int? sill = Try<int?>(() =>
+        // высота порога — конфигурация детали порога, какой её показывает верхняя сборка (документ подсборки может быть открыт
+        // на другой своей конфигурации); прежняя схема — конфигурация узла порога в раме
+        int? sill = places.SillHeightAssembly.Length > 0
+            ? Try<int?>(() => docs.TryGetValue(FrameSide.TypesAssembly, out var topDoc) &&
+                              ShownConfiguration(ShownAssemblies(topDoc), places.SillHeightAssembly, places.SillHeightComponent) is { } shown
+                ? ConstructionReading.SillHeightOf(shown)
+                : null)
+            : Try<int?>(() =>
             docs.TryGetValue(places.SillAssembly, out var frame) &&
             Components(frame, topLevelOnly: true).FirstOrDefault(c => ComponentSwitch.IsInstanceOf(c.Name, places.SillComponent)) is { Component: { } sw }
                 ? ConstructionReading.SillHeightOf(sw.ReferencedConfiguration ?? "")
@@ -1311,6 +1492,9 @@ public sealed class SolidWorksService
             foreach (var child in (object)node.GetChildren() as object[] ?? Array.Empty<object>()) Walk((Component2)child);
         }
         foreach (var c in (object)((AssemblyDoc)top).GetComponents(true) as object[] ?? Array.Empty<object>()) Walk((Component2)c);
+        // сама верхняя сборка — её детали первого уровня (закривашка, каркас полотна): узел — корневой компонент активной конфигурации
+        if ((top.GetActiveConfiguration() as Configuration)?.GetRootComponent3(true) is Component2 root && top.GetPathName() is { Length: > 0 } topPath)
+            result[System.IO.Path.GetFileName(topPath)] = new List<Component2> { root };
         return result;
     }
 
@@ -1392,6 +1576,25 @@ public sealed class SolidWorksService
 
     /// <summary>Файл детали в папке проекта по имени. Одноимённые копии бывают и в «Фурнітура» (библиотека) —
     /// берётся файл проекта.</summary>
+    /// <summary>Детали, которые сборка показывает в одной-единственной конфигурации: файл → эта конфигурация. Деталь, чьи экземпляры
+    /// стоят в разных конфигурациях, сюда не попадает — «показанной» у неё нет.</summary>
+    public static IReadOnlyDictionary<string, string> SingleConfigurations(IEnumerable<(string Path, string Configuration)> shown) =>
+        shown.Where(x => x.Configuration.Length > 0)
+             .GroupBy(x => x.Path, StringComparer.OrdinalIgnoreCase)
+             .Where(g => g.Select(x => x.Configuration).Distinct(StringComparer.Ordinal).Count() == 1)
+             .ToDictionary(g => g.Key, g => g.First().Configuration, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Файл документа в папке проекта для пути, который хранит сборка. Путь в проекте и файл есть — он сам. Путь ведёт
+    /// наружу (проект скопирован на другой диск, а ссылки остались старые) или файла там нет — файл с тем же именем в проекте;
+    /// нет и его — null. Вне проекта приложение документы не открывает: правка ушла бы в чужую копию модели.</summary>
+    public static string? InProject(string storedPath, string projectRoot)
+    {
+        if (storedPath.Length == 0 || projectRoot.Length == 0) return null;
+        string root = projectRoot.TrimEnd('\\') + "\\";
+        if (storedPath.StartsWith(root, StringComparison.OrdinalIgnoreCase) && System.IO.File.Exists(storedPath)) return storedPath;
+        return ProjectFile(projectRoot, System.IO.Path.GetFileName(storedPath));
+    }
+
     public static string? ProjectFile(string projectRoot, string file) =>
         System.IO.Directory.EnumerateFiles(projectRoot, file, System.IO.SearchOption.AllDirectories)
             .OrderBy(p => IsProjectDocument(p, projectRoot) ? 0 : 1).FirstOrDefault();
@@ -1643,10 +1846,32 @@ public sealed class SolidWorksService
     public Task<IReadOnlyList<FrameDimension>> ReadDimensionsAsync(IReadOnlyList<FrameDimension> plan) => Run<IReadOnlyList<FrameDimension>>(() =>
     {
         var docs = OpenDocuments();
+        var app = (SldWorks)(_app ?? throw new InvalidOperationException("Нет подключения к SolidWorks."));
         // компоненты сборки — один раз на сборку, а не на каждый размер
         var components = new Dictionary<string, List<(Component2 Component, string Name)>>(StringComparer.OrdinalIgnoreCase);
         static double Mm(object? dim) => dim is null ? double.NaN : Math.Round(Convert.ToDouble(((Dimension)dim).SystemValue, CultureInfo.InvariantCulture) * 1000, 3);
         Dictionary<string, List<Component2>>? shownNodes = null;
+        // Погашенная деталь не загружена (правый оригинал при левой двери; зеркало своего родителя в память не поднимает): читаем её
+        // файл из папки проекта — без окна, только для чтения, и закрываем здесь же. Иначе размер двери при левой стороне не
+        // читался вовсе (сверка, 28.11.2026).
+        string root = docs.TryGetValue(Model.FrameSide.TypesAssembly, out var rootDoc) ? System.IO.Path.GetDirectoryName(rootDoc.GetPathName() ?? "") ?? "" : "";
+        var quiet = new Dictionary<string, ModelDoc2?>(StringComparer.OrdinalIgnoreCase);
+        var openedHere = new List<string>();
+        ModelDoc2? FromFile(string storedPath, string fileName)
+        {
+            if (root.Length == 0) return null;
+            string? path = InProject(storedPath, root) ?? ProjectFile(root, fileName);
+            if (path is null) return null;
+            if (quiet.TryGetValue(path, out var known)) return known;
+            if (app.GetOpenDocumentByName(path) is ModelDoc2 already) return quiet[path] = already;
+            int errors = 0, warnings = 0;
+            ModelDoc2? opened;
+            app.DocumentVisible(false, 1);
+            try { opened = app.OpenDoc6(path, 1, 1 | 2, "", ref errors, ref warnings) as ModelDoc2; }   // деталь, без диалогов, только чтение
+            finally { app.DocumentVisible(true, 1); }
+            if (opened is not null) openedHere.Add(path);
+            return quiet[path] = opened;
+        }
         double Read(FrameDimension d)
         {
             try
@@ -1659,9 +1884,12 @@ public sealed class SolidWorksService
                 // погашен (правая стойка при левой двери) — из документа самой детали: она загружена как основа левого зеркала.
                 // Иначе правки полок читались как нулевые, и правка размера считалась от исходного (67 → 41 записало 15)
                 if (part is null) docs.TryGetValue(d.Component + ".SLDPRT", out part);
+                bool fromFile = false;
+                if (part is null && comp is not null) { part = FromFile(comp.GetPathName() ?? "", d.Component + ".SLDPRT"); fromFile = part is not null; }
                 if (part is null) return double.NaN;
-                // размер показанной конфигурации детали (а не активной в её документе); не определилась — как раньше, активной
-                if (d.Configuration == FrameDimension.Shown && (object)part.Parameter(d.Dimension) is Dimension inShown)
+                // размер показанной конфигурации детали (а не активной в её документе); не определилась — как раньше, активной.
+                // У детали, прочитанной из файла, активная конфигурация случайна (какой её сохранили) — всегда по показанной.
+                if ((d.Configuration == FrameDimension.Shown || fromFile) && (object)part.Parameter(d.Dimension) is Dimension inShown)
                 {
                     shownNodes ??= docs.TryGetValue(Model.FrameSide.TypesAssembly, out var topDoc) ? ShownAssemblies(topDoc) : new Dictionary<string, List<Component2>>();
                     if (ShownConfiguration(shownNodes, d.Assembly, d.Component) is { } cfg &&
@@ -1672,7 +1900,15 @@ public sealed class SolidWorksService
             }
             catch (Exception ex) when (!IsDisconnect(ex)) { return double.NaN; }
         }
-        return plan.Select(d => d with { ValueMm = Read(d) }).ToList();
+        try
+        {
+            return plan.Select(d => d with { ValueMm = Read(d) }).ToList();
+        }
+        finally
+        {
+            foreach (string path in openedHere)
+                try { app.CloseDoc(path); } catch (Exception ex) when (!IsDisconnect(ex)) { }
+        }
     });
 
     static object? BaseFlange(object doc) => doc is ModelDoc2 model ? BaseFlange(model) : null;
@@ -1947,7 +2183,8 @@ public sealed class SolidWorksService
             ModelDoc2? DocOf(Component2 c)
             {
                 if (c.GetModelDoc2() is ModelDoc2 loaded) return loaded;
-                string path = c.GetPathName() ?? "";
+                // только файл в папке проекта: у погашенной основы сохранённый путь может вести в другую копию модели
+                string path = InProject(c.GetPathName() ?? "", System.IO.Path.GetDirectoryName(top.GetPathName() ?? "") ?? "") ?? "";
                 if (path.Length == 0) return null;
                 if (app.GetOpenDocumentByName(path) is ModelDoc2 open) return open;
                 int type = path.EndsWith(".SLDASM", StringComparison.OrdinalIgnoreCase) ? 2 : 1;

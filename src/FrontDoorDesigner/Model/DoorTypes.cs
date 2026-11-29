@@ -85,7 +85,8 @@ public static class DoorTypes
             new(PartRole.LockPost, "Стійка-замкова-2-ПК-63-мм.SLDASM", "Стійка-замкова-права-2-ПК-63-мм", posts, s => s.HeightMm),
             new(PartRole.Top, "Стійка-верхня-2-ПК-63-мм.SLDASM", "Стійка-верхня-2-ПК-63-мм", "D2@Основа", s => s.WidthMm - 80),
             new(PartRole.Sill, sill, "Поріг-2-ПК-63-мм", rails, s => s.WidthMm - 80),
-            new(PartRole.SillCover, sill, "Закривашка", rails, s => s.WidthMm - 240),
+            // закривашка — деталь главной сборки («Бібліотека» → «Рама»), а не подсборки порога (сверка с моделью, 28.11.2026)
+            new(PartRole.SillCover, FrameSide.TypesAssembly, "Закривашка", rails, s => s.WidthMm - 240),
             // ширина полотна: −30 по таблице заказчика давало наружную ширину на 0,5 больше (930,5 при 960) и зазор до рамы
             // по бокам 2,75 вместо 3 — пользователь: «3 мм со всех сторон»
             new(PartRole.Leaf, leafAssembly, leaf, "D38@Основа__", s => s.WidthMm - 30.5),

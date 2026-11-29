@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Сверка имён: чего код ждёт от модели SolidWorks и чего в ней нет. Только чтение.
+       Запуск (SolidWorks открыт, в нём сборка «Дизайнер») описан в начале Program.cs. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\FrontDoorDesigner\FrontDoorDesigner.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -51,7 +51,7 @@ public class SideConfigurationTests
         bool left = side == HingeSide.Left;
         Assert.Equal(new[]
         {
-            new ComponentSwitch("Полотно-2-ПК-63-мм.SLDASM", "Полотно-ліве-2-ПК-63-мм", left),
+            new ComponentSwitch("Полотно-2-ПК-63-мм.SLDASM", "Полотно-ліва-2-ПК-63-мм", left),
             new ComponentSwitch("Полотно-2-ПК-63-мм.SLDASM", "Полотно-праве-2-ПК-63-мм", !left),
             // стойки тоже: у их подсборок конфигурации — виды профиля, стороны там нет (26.11.2026: левая дверь показывала правые стойки)
             new ComponentSwitch("Стійка-петльова-2-ПК-63-мм.SLDASM", "Стійка-петльова-ліва-2-ПК-63-мм", left),

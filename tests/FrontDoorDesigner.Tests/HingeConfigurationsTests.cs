@@ -64,7 +64,7 @@ public class HingeConfigurationsTests
             new ComponentSwitch(HingePost, "Стійка-петльова-права-2-ПК-63-мм", !left),
             new ComponentSwitch(LockPost, "Стійка-замкова-ліва-2-ПК-63-мм", left),
             new ComponentSwitch(LockPost, "Стійка-замкова-права-2-ПК-63-мм", !left),
-            new ComponentSwitch(Leaf, "Полотно-ліве-2-ПК-63-мм", left),
+            new ComponentSwitch(Leaf, "Полотно-ліва-2-ПК-63-мм", left),
             new ComponentSwitch(Leaf, "Полотно-праве-2-ПК-63-мм", !left),
             // каркас полотна: «-1» — у правого полотна, «-2» — у левого
             new ComponentSwitch(Top, "Блок-петлів-ліва-папа", left),
@@ -148,7 +148,7 @@ public class HingeConfigurationsTests
     [Theory]
     [InlineData("Стійка-петльова-ліва-2-ПК-63-мм.SLDPRT", "Стійка-петльова-права-2-ПК-63-мм.SLDPRT")]
     [InlineData("Стійка-замкова-ліва-2-ПК-63-мм.SLDPRT", "Стійка-замкова-права-2-ПК-63-мм.SLDPRT")]
-    [InlineData("Полотно-ліве-2-ПК-63-мм.SLDPRT", "Полотно-праве-2-ПК-63-мм.SLDPRT")]
+    [InlineData("Полотно-ліва-2-ПК-63-мм.SLDPRT", "Полотно-праве-2-ПК-63-мм.SLDPRT")]
     [InlineData("Лиштва-суцільна-ліва.SLDPRT", "Лиштва-суцільна-права.SLDPRT")]
     [InlineData("Лиштва-під-петлі-ліва.SLDPRT", "Лиштва-під-петлі-права.SLDPRT")]
     [InlineData("Стійка-петльова-ліва-2-ПК-100-мм.SLDPRT", "Стійка-петльова-права-2-ПК-100-мм.SLDPRT")]

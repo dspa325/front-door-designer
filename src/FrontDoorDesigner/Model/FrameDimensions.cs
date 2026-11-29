@@ -77,7 +77,7 @@ public static class FrameSide
     {
         ["Стійка-петльова-ліва-2-ПК-63-мм.SLDPRT"] = "Стійка-петльова-права-2-ПК-63-мм.SLDPRT",
         ["Стійка-замкова-ліва-2-ПК-63-мм.SLDPRT"] = "Стійка-замкова-права-2-ПК-63-мм.SLDPRT",
-        ["Полотно-ліве-2-ПК-63-мм.SLDPRT"] = "Полотно-праве-2-ПК-63-мм.SLDPRT",
+        ["Полотно-ліва-2-ПК-63-мм.SLDPRT"] = "Полотно-праве-2-ПК-63-мм.SLDPRT",
         ["Лиштва-суцільна-ліва.SLDPRT"] = "Лиштва-суцільна-права.SLDPRT",
         ["Лиштва-під-петлі-ліва.SLDPRT"] = "Лиштва-під-петлі-права.SLDPRT",
         // петля: левые детали — зеркала правых (правые — в папке проекта, правка петли «папа» — в них)
@@ -176,7 +176,7 @@ public static class FrameSide
     {
         if (profileMm != 63) return Array.Empty<ComponentShift>();
         double y = 2007 + sillHeightMm - orderHeightMm;
-        return new[] { "Полотно-праве-2-ПК-63-мм", "Полотно-ліве-2-ПК-63-мм" }
+        return new[] { "Полотно-праве-2-ПК-63-мм", "Полотно-ліва-2-ПК-63-мм" }
             .Select(c => new ComponentShift("Полотно-2-ПК-63-мм.SLDASM", c, y)).ToList();
     }
 
@@ -280,7 +280,7 @@ public static class FrameSide
         return new SideConfigPlan(configurations, profileMm == 63 ? TopHardware(side).ToList() : Array.Empty<ComponentSwitch>())
         {
             Inside = profileMm == 63
-                ? [new ComponentSwitch(LeafAssembly, "Полотно-ліве-2-ПК-63-мм", left), new ComponentSwitch(LeafAssembly, "Полотно-праве-2-ПК-63-мм", !left),
+                ? [new ComponentSwitch(LeafAssembly, "Полотно-ліва-2-ПК-63-мм", left), new ComponentSwitch(LeafAssembly, "Полотно-праве-2-ПК-63-мм", !left),
                    // стойки: у их подсборок конфигурации — виды профиля, сторона только у двери (26.11.2026)
                    new ComponentSwitch(HingePost, "Стійка-петльова-ліва-2-ПК-63-мм", left), new ComponentSwitch(HingePost, "Стійка-петльова-права-2-ПК-63-мм", !left),
                    new ComponentSwitch(LockPost, "Стійка-замкова-ліва-2-ПК-63-мм", left), new ComponentSwitch(LockPost, "Стійка-замкова-права-2-ПК-63-мм", !left)]
@@ -300,7 +300,7 @@ public static class FrameSide
             new ComponentSwitch(HingePost, "Стійка-петльова-права-2-ПК-63-мм", !left),
             new ComponentSwitch(LockPost, "Стійка-замкова-ліва-2-ПК-63-мм", left),
             new ComponentSwitch(LockPost, "Стійка-замкова-права-2-ПК-63-мм", !left),
-            new ComponentSwitch(LeafAssembly, "Полотно-ліве-2-ПК-63-мм", left),
+            new ComponentSwitch(LeafAssembly, "Полотно-ліва-2-ПК-63-мм", left),
             new ComponentSwitch(LeafAssembly, "Полотно-праве-2-ПК-63-мм", !left),
         }
         .Concat(HingeBlocks(HingeSide.Left).Select(b => new ComponentSwitch(TypesAssembly, b, left)))

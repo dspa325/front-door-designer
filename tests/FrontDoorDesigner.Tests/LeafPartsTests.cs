@@ -75,7 +75,7 @@ public class LeafMeshTests
         };
         Assert.Equal(new[] { meshes[1] }, Rendering.PartMeshes.Leaf(meshes));
         Assert.Empty(Rendering.PartMeshes.Leaf(meshes.Take(1)));
-        var left = M("2-ПК-63-мм-1/Полотно-2-ПК-63-мм-1/Полотно-ліве-2-ПК-63-мм-1");
+        var left = M("2-ПК-63-мм-1/Полотно-2-ПК-63-мм-1/Полотно-ліва-2-ПК-63-мм-1");
         Assert.Equal(new[] { left }, Rendering.PartMeshes.Leaf([meshes[0], left]));
     }
 }

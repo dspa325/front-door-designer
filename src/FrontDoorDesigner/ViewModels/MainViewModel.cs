@@ -1508,6 +1508,8 @@ public string DimsText => $"{Config.WidthMm} × {Config.HeightMm} мм";
         // снимок до первого await: пока SolidWorks пишет, Config может смениться (быстрый выбор другого окна порога);
         // запись, решение о перечитывании сцены и пометки «что в модели» — по снимку, иначе сцена запомнит не тот порог
         var hinges = (Side: Config.Hinge, Count: Config.HingeCount);
+        // монтажный размер — в файл переменных модели (если её детали считают длины уравнениями; иначе сервис файл не трогает)
+        var doorVariables = new DoorVariables(Config.WidthMm, Config.HeightMm);
         int sill = Config.FrameSpec.SillHeight;
         var kit = (On: Config.MouldingKit, Base: Config.MouldingBase);
         var section = SectionOf(Config.FrameSpec);
@@ -1535,7 +1537,7 @@ public string DimsText => $"{Config.WidthMm} × {Config.HeightMm} мм";
                                                [.. FrameHinges.Plan(_profileMm, hinges.Side, hinges.Count), .. FrameSide.TrimPlan(_profileMm, hinges.Side),
                                                 .. _modelKit is null ? Array.Empty<ComponentSwitch>() : [MouldingKit.Switch(kit.On)]], construction,
                                                FrameSide.Mates(_profileMm, hinges.Side), FrameSide.LeafShift(_profileMm, sill, Config.HeightMm),
-                                               FrameSide.ConfigPlan(_profileMm, hinges.Side));
+                                               FrameSide.ConfigPlan(_profileMm, hinges.Side), doorVariables);
         _lastSync = DateTime.Now;
         // время каждой записи — и без изменений (она идёт на каждую правку): сравнивать до/после оптимизаций
         AddLog($"{prefix}запись в SolidWorks: {writeClock.ElapsedMilliseconds / 1000.0:0.0} с, изменено {result.Changed}, без изменений {result.Unchanged} ({result.Stages}).", LogLevel.Info);
@@ -1551,6 +1553,16 @@ public string DimsText => $"{Config.WidthMm} × {Config.HeightMm} мм";
             AddLog($"{prefix}не сохранены: {string.Join("; ", errors)}.", LogLevel.Warn);
         if (result.Missing.Count > 0)
             AddLog($"{prefix}не найдено в SolidWorks: {string.Join("; ", result.Missing)}.", LogLevel.Warn);
+        if (result.Changed == 0 && result.Saved > 0)
+            AddLog($"{prefix}ошибок перестройки больше нет — сохранено документов: {result.Saved}.", LogLevel.Ok);
+        // модель перестроилась с ошибками: сервис ничего не сохранил. Полный список — в журнал, состояние связи — «ошибка»
+        // (исключение ловят ApplyAsync и LiveSyncAsync); следующая запись перестроит и проверит эти документы снова
+        if (result.RebuildErrors is { Count: > 0 } broken)
+        {
+            AddLog($"{prefix}модель перестроилась с ошибками — документы не сохранены: {RebuildCheck.Describe(broken)}. " +
+                   "Верните размер или исправьте элемент в SolidWorks: сохранение повторится при следующей записи.", LogLevel.Error);
+            throw new InvalidOperationException($"ошибки перестройки, не сохранено: {RebuildCheck.Describe(broken, 1)}");
+        }
 
         // петли и порог в 3D-сцене: деталей другой стороны (и погашенной петли), другой высоты порога в загруженной
         // модели нет — забираем модель заново
@@ -1881,6 +1893,8 @@ public string DimsText => $"{Config.WidthMm} × {Config.HeightMm} мм";
             var result = await _sw.ApplyFrameAsync(_typesDocument, [], plan);
             if (result.Missing.Count > 0)
                 AddLog($"Наличник «{type}»: не найдено в SolidWorks: {string.Join("; ", result.Missing)}.", LogLevel.Warn);
+            if (result.RebuildErrors is { Count: > 0 } broken)
+                AddLog($"Наличник «{type}»: модель перестроилась с ошибками — документы не сохранены: {RebuildCheck.Describe(broken)}.", LogLevel.Error);
             if (result.Changed > 0)
                 AddLog($"Наличник «{type}»: ширина {plan.First(d => d.Dimension is "D2@Ескіз1" or "D1@Ескіз1").ValueMm:0.#} мм (лицевая стойка − 1), длины под {widthMm}×{heightMm} — изменено {result.Changed}.", LogLevel.Ok);
             return result.Changed > 0;

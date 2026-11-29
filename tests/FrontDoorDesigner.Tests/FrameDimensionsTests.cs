@@ -111,7 +111,8 @@ public class FrameDimensionsTests
     [InlineData(1000, 760)]
     public void S63_threshold_cover_follows_order_width(int width, double length)
     {
-        Assert.Equal(new FrameDimension("Стійка-нижня-поріг-2-ПК-63-мм.SLDASM", "Закривашка", "D2@Основа", length, FrameDimension.Shown),
+        // закривашка — в главной сборке: в подсборке порога её нет, и длина туда не записывалась
+        Assert.Equal(new FrameDimension("Дизайнер.SLDASM", "Закривашка", "D2@Основа", length, FrameDimension.Shown),
                      Of(FrameDimensions.Plan(63, width, 2050), "Закривашка"));
     }
 

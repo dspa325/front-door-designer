@@ -90,7 +90,7 @@ public class LeafShiftTests
         Assert.Equal(2, plan.Count);
         Assert.All(plan, s => Assert.Equal("Полотно-2-ПК-63-мм.SLDASM", s.Assembly));
         Assert.Contains(plan, s => s.Component == "Полотно-праве-2-ПК-63-мм");
-        Assert.Contains(plan, s => s.Component == "Полотно-ліве-2-ПК-63-мм");
+        Assert.Contains(plan, s => s.Component == "Полотно-ліва-2-ПК-63-мм");
         Assert.All(plan, s => Assert.Equal(y, s.YMm, 6));
         Assert.Empty(FrameSide.LeafShift(100, sill, height));
     }

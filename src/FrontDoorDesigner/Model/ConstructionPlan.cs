@@ -9,7 +9,12 @@ namespace FrontDoorDesigner.Model;
 public sealed record SheetThickness(string Part, double ThicknessMm);
 
 /// <summary>Конфигурация, на которую ссылается компонент в сборке-родителе.</summary>
-public sealed record ComponentConfiguration(string Assembly, string Component, string Configuration);
+public sealed record ComponentConfiguration(string Assembly, string Component, string Configuration)
+{
+    /// <summary>Записать во все конфигурации сборки-родителя: ссылка компонента хранится в каждой из них отдельно, а у родителя
+    /// конфигурации — про другое (у подсборки порога — виды профиля, высота порога от них не зависит).</summary>
+    public bool EveryParentConfiguration { get; init; }
+}
 
 /// <summary>Внешний вид (.p2m) на уровне детали.</summary>
 public sealed record PartAppearance(string Part, string AppearanceFile);
@@ -29,7 +34,8 @@ public sealed record PartDimension(string Part, string Dimension, double ValueMm
 public sealed record ConstructionPlaces(IReadOnlyList<string> Posts, string Sill, string SillAssembly, string SillComponent,
                                         string LeafAssembly, string LeafComponent, string HingeAssembly, IReadOnlyList<string> Hinges,
                                         string LeafPart = "", IReadOnlyList<string>? FemaleHinges = null,
-                                        string DoorAssembly = "", string FrameNode = "", string LeafNode = "");
+                                        string DoorAssembly = "", string FrameNode = "", string LeafNode = "",
+                                        string SillHeightAssembly = "", string SillHeightComponent = "");
 
 /// <summary>Свойство документа (настраиваемое свойство SolidWorks) — текст.</summary>
 public sealed record DocumentProperty(string Assembly, string Name, string Value);
@@ -66,7 +72,8 @@ public sealed record AppearanceFolders(string Paint, string Material)
 
 /// <summary>«Тип 5» → что писать в SolidWorks. Правила есть только для профиля 63.
 /// Порог: в модель уходит толщина выбранного окна (у детали порога и закривашки толщина одна на все конфигурации);
-/// высоту переключает конфигурация подсборки «Стійка-нижня-поріг-2-ПК-63-мм», она сама выбирает деталь и закривашку.</summary>
+/// высоту переключает конфигурация «поріг [NN мм]» самой детали порога в подсборке «Стійка-нижня-поріг-2-ПК-63-мм» (у подсборки
+/// с 26.11.2026 конфигурации — виды профиля; сверка с моделью, 28.11.2026).</summary>
 public static class ConstructionPlan
 {
     /// <summary>Состояние отображения сборки двери, в котором работает приложение: готовые состояния двери («RAL 7016» — рама и
@@ -88,7 +95,10 @@ public static class ConstructionPlan
     private static readonly string[] Plates = ["Пластина-58x100.SLDPRT", "Пластина-58x140.SLDPRT", "Пластина-58x32.5.SLDPRT"];
     private const string Sill = "Поріг-2-ПК-63-мм.SLDPRT", Cover = "Закривашка.SLDPRT";
 
+    // узел порога в раме — по нему состояние отображения (цвет) порога
     private const string SillAssembly = "Рама-2-ПК-63-мм.SLDASM", SillComponent = "Стійка-нижня-поріг-2-ПК-63-мм";
+    // высота порога — конфигурация детали порога в её подсборке
+    private const string SillHeightAssembly = "Стійка-нижня-поріг-2-ПК-63-мм.SLDASM", SillHeightComponent = "Поріг-2-ПК-63-мм";
     // цвет полотна — вид верхней сборки на компоненте полотна: вид, записанный в «2-ПК-63-мм», в SolidWorks не виден
     // (перекрывается видом самой детали), а в исходной модели цвет стоял именно здесь
     private const string LeafAssembly = FrameSide.TypesAssembly, LeafComponent = "2-ПК-63-мм-1/Полотно-2-ПК-63-мм-1";
@@ -120,7 +130,7 @@ public static class ConstructionPlan
         if (profileMm != 63) return null;
         string papa = FrameSide.HingeBlocks(hinge)[0], mama = FrameSide.HingeBlocks(hinge)[1];
         return new ConstructionPlaces(Posts, Sill, SillAssembly, SillComponent, LeafAssembly, LeafComponent, FrameSide.TypesAssembly, HingeParts(papa), LeafPart,
-                                      HingeParts(mama), DoorAssembly, FrameNode, LeafNode);
+                                      HingeParts(mama), DoorAssembly, FrameNode, LeafNode, SillHeightAssembly, SillHeightComponent);
     }
 
     public static string AppearanceFile(string appearanceDir, string code) => Path.Combine(appearanceDir, $"RAL {code}.p2m");
@@ -151,7 +161,7 @@ public static class ConstructionPlan
             Posts.Select(p => new SheetThickness(p, c.PostSheetMm)).Append(new(Sill, sill)).Append(new(Cover, sill))
                  .Append(new(LeafPart, Math.Round(c.LeafMetalMm, 2))).Concat(c.PartSheets.Select(PlateParts.Current).Distinct()).ToList(),
             // порог и сборка полотна: у обеих конфигурации «поріг [NN мм]» (у сборки полотна — как у её детали; пользователь, 26.11.2026)
-            [new ComponentConfiguration(SillAssembly, SillComponent, ProfileFlanges.SillConfiguration(c.SillHeight)),
+            [new ComponentConfiguration(SillHeightAssembly, SillHeightComponent, ProfileFlanges.SillConfiguration(c.SillHeight)) { EveryParentConfiguration = true },
              new ComponentConfiguration(DoorAssembly, LeafNode, ProfileFlanges.SillConfiguration(c.SillHeight))],
             // рама, порог и полотно видом не красятся (общие детали библиотеки — одни на все типы): их цвет — состояния отображения (States)
             [],
