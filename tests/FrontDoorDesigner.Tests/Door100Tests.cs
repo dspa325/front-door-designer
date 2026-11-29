@@ -1,4 +1,4 @@
-using FrontDoorDesigner.Model;
+﻿using FrontDoorDesigner.Model;
 
 namespace FrontDoorDesigner.Tests;
 
@@ -104,33 +104,19 @@ public class Door100Tests
         }
     }
 
-    // Ловит: у конфигураций верха и порога одно правило на всех — при двери 930 × 2050 (рама 932) модель стоит так (29.11.2026)
+    // Ловит: верх и порог не по таблице в какой-то конфигурации (пользователь, 29.11.2026: «серия 100 должна работать по таблице. Меняется
+    // высота полотна от конфигурации») — при двери 930 × 2050 (рама 932) везде 792
     [Theory]
-    [InlineData("катаний [тип 5]", 792)]
-    [InlineData("катаний [В. О. тип 5]", 792)]
-    [InlineData("катаний [В. О. тип 1]", 762)]
-    [InlineData("гнутий [тип 5]", 722)]
-    [InlineData("гнутий [В. О. тип 5]", 792)]
-    [InlineData("гнутий [В. О. тип 1]", 732)]
-    public void Top_post_length_depends_on_its_configuration(string config, double at930)
+    [InlineData("катаний [тип 5]", "гнутий [57 мм]")]
+    [InlineData("катаний [В. О. тип 1]", "гнутий [36 мм]")]
+    [InlineData("гнутий [тип 5]", "катаний [20 мм]")]
+    [InlineData("гнутий [В. О. тип 1]", "гнутий [20 мм з нахилом 15°]")]
+    public void Top_and_sill_follow_the_table_in_every_configuration(string topConfig, string sillConfig)
     {
-        var configs = new Dictionary<string, string>(Configs) { ["Стійка-верхня-2-ПК-100-мм"] = config };
-        Assert.Equal(at930, V(Door100.Plan(100, 930, 2050, configs), "Стійка-верхня-2-ПК-100-мм", "D2@Базова кромка"));
-    }
-
-    [Theory]
-    [InlineData("гнутий [57 мм]", 792)]
-    [InlineData("гнутий [36 мм]", 742)]
-    [InlineData("гнутий [20 мм]", 722)]
-    [InlineData("гнутий [20 мм з нахилом 15°]", 722)]
-    [InlineData("катаний [57 мм]", 792)]
-    [InlineData("катаний [36 мм]", 792)]
-    [InlineData("катаний [20 мм]", 742)]
-    [InlineData("катаний [20 мм з нахилом 15°]", 722)]
-    public void Sill_length_depends_on_its_configuration(string config, double at930)
-    {
-        var configs = new Dictionary<string, string>(Configs) { ["Поріг-2-ПК-100-мм"] = config };
-        Assert.Equal(at930, V(Door100.Plan(100, 930, 2050, configs), "Поріг-2-ПК-100-мм", "length @Ескіз1"));
+        var configs = new Dictionary<string, string>(Configs) { ["Стійка-верхня-2-ПК-100-мм"] = topConfig, ["Поріг-2-ПК-100-мм"] = sillConfig };
+        var plan = Door100.Plan(100, 930, 2050, configs);
+        Assert.Equal(792, V(plan, "Стійка-верхня-2-ПК-100-мм", "D2@Базова кромка"));
+        Assert.Equal(792, V(plan, "Поріг-2-ПК-100-мм", "length @Ескіз1"));
     }
 
     // Ловит: при двери 930 × 2050 (как стоит модель) остальные детали не совпадают с моделью
