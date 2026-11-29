@@ -112,6 +112,7 @@ public class DoorTypesTests
     [InlineData("2 ПК 100 мм", 740, 1115, 1900, 2200)]
     [InlineData("3 ПК 100 мм", 740, 1115, 1900, 2200)]   // как у 2 ПК 100 (пользователь, 29.11.2026)
     [InlineData("3 ПК 120 мм", 740, 1115, 1900, 2200)]
+    [InlineData("2 ПК 90 мм", 740, 1115, 1900, 2200)]    // как у 2 ПК 100 (пользователь, 29.11.2026)
     public void Limits_are_from_the_production_table(string configuration, int minW, int maxW, int minH, int maxH)
     {
         Assert.Equal((minW, maxW, minH, maxH), DoorTypes.Of(configuration)!.Limits);
