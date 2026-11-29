@@ -44,6 +44,14 @@ public static class SizeCheck
                    .GroupBy(e => e.Dimension).Select(g => g.First()).ToList();
     }
 
+    /// <summary>Погонажный комплект двери 100 (обе основы — планка и брус, с их добором и телескопическим наличником): длины
+    /// деталей в их конфигурациях по фактической раме (<see cref="MouldingKit.Plan"/>). Длины от файла «Двері.txt» уравнениями
+    /// (29.11.2026) — при переключении основы в модели обе стоят под текущую дверь. У других типов — пусто.</summary>
+    public static IReadOnlyList<FrameDimension> Kit(DoorType type, int widthMm, int heightMm) =>
+        type.Name is { Contours: 2, ProfileMm: 100 }
+            ? new[] { MouldingBase.Strip, MouldingBase.Brus }.SelectMany(b => MouldingKit.Plan(100, Door100.Frame(widthMm, heightMm), true, b)).ToList()
+            : Array.Empty<FrameDimension>();
+
     /// <summary>Размеры дверей для проверки: размер модели, углы пределов типа, граница ширины 1000 / 1010 и высота 2050
     /// (правила 2 ПК 100), плюс середина. Размеры вне пределов типа для него пропускаются (<see cref="Fits"/>).</summary>
     public static IReadOnlyList<(int Width, int Height)> DefaultSizes(IEnumerable<DoorType> types)

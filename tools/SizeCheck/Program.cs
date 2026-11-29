@@ -103,6 +103,7 @@ try
             foreach (string component in SizeCheck.Components(type))
                 CheckPart(type, component, size);
             if (!noFrames) CheckFrame(type);
+            CheckKit(type, size);
         }
     }
 }
@@ -164,6 +165,66 @@ void CheckPart(DoorType type, string component, (int Width, int Height) size)
     problems = problems.Distinct().ToList();
     if (problems.Count > 0) { failures++; Say($"  СБОЙ {label}: {string.Join("; ", problems)}"); }
     else Say($"  OK   {label}");
+}
+
+// погонажный комплект двери 100: каждая деталь — в конфигурациях обеих основ; затем сборка комплекта в обеих конфигурациях
+void CheckKit(DoorType type, (int Width, int Height) size)
+{
+    var plan = SizeCheck.Kit(type, size.Width, size.Height);
+    foreach (var part in plan.GroupBy(d => d.Component))
+    {
+        string label = $"{type.Configuration} · комплект · {part.Key}";
+        if (PathOf(SizeCheck.PartFile(part.Key)) is not { } path) { Say($"  СБОЙ {label}: файла нет в модели"); failures++; continue; }
+        var doc = Open(path, 1);
+        if (doc is null) { Say($"  СБОЙ {label}: не открылся"); failures++; continue; }
+        var problems = new List<string>();
+        try
+        {
+            var eq = (EquationMgr)doc.GetEquationMgr();
+            if (!eq.LinkToFile || !string.Equals(Path.GetFullPath(eq.FilePath ?? ""), varsFile, StringComparison.OrdinalIgnoreCase))
+                problems.Add("уравнения не связаны с файлом переменных");
+            if (!eq.AutomaticSolveOrder) problems.Add("выключен автоматический порядок решения уравнений");
+            eq.UpdateValuesFromExternalEquationFile();
+            foreach (var want in part)
+            {
+                if (((Configuration)doc.GetActiveConfiguration()).Name != want.Configuration && !doc.ShowConfiguration2(want.Configuration))
+                {
+                    problems.Add($"нет конфигурации «{want.Configuration}»");
+                    continue;
+                }
+                doc.ForceRebuild3(false);
+                if (doc.Parameter(want.Dimension) is not Dimension dim) { problems.Add($"{want.Dimension}: размера нет"); continue; }
+                double got = Math.Round(dim.SystemValue * 1000, 3);
+                checkedValues++;
+                if (Math.Abs(got - want.ValueMm) >= 0.01) problems.Add($"[{want.Configuration}] {want.Dimension} = {Mm(got)}, по правилу {Mm(want.ValueMm)}");
+                if (Errors(doc) is { Length: > 0 } errors) problems.Add($"[{want.Configuration}] ошибки перестройки: {errors}");
+                if (EquationWarning(doc)) problems.Add($"[{want.Configuration}] предупреждение на уравнениях");
+            }
+        }
+        finally { app.CloseDoc(path); }
+        if (problems.Count > 0) { failures++; Say($"  СБОЙ {label}: {string.Join("; ", problems.Distinct())}"); }
+        else Say($"  OK   {label}");
+    }
+    if (plan.Count == 0 || noFrames) return;
+    string kitLabel = $"{type.Configuration} · сборка {MouldingKit.Component}";
+    if (PathOf(MouldingKit.Component + ".SLDASM") is not { } kitPath) { Say($"  СБОЙ {kitLabel}: файла нет в модели"); failures++; return; }
+    var kit = Open(kitPath, 2);
+    if (kit is null) { Say($"  СБОЙ {kitLabel}: не открылась"); failures++; return; }
+    var kitProblems = new List<string>();
+    try
+    {
+        foreach (var p in Docs().Where(d => d.GetType() == 1)) ((EquationMgr)p.GetEquationMgr()).UpdateValuesFromExternalEquationFile();
+        foreach (string cfg in new[] { MouldingKit.StripConfiguration, MouldingKit.BrusConfiguration })
+        {
+            // уже активная конфигурация: ShowConfiguration2 возвращает false
+            if (((Configuration)kit.GetActiveConfiguration()).Name != cfg && !kit.ShowConfiguration2(cfg)) { kitProblems.Add($"нет конфигурации «{cfg}»"); continue; }
+            kit.ForceRebuild3(false);
+            if (Errors(kit) is { Length: > 0 } errors) kitProblems.Add($"[{cfg}] {errors}");
+        }
+    }
+    finally { foreach (var d in Docs()) try { app.CloseDoc(d.GetPathName()); } catch (COMException) { } }
+    if (kitProblems.Count > 0) { failures++; Say($"  СБОЙ {kitLabel}: ошибки перестройки {string.Join("; ", kitProblems)}"); }
+    else Say($"  OK   {kitLabel}");
 }
 
 void CheckFrame(DoorType type)

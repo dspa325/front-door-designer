@@ -1,4 +1,4 @@
-using FrontDoorDesigner.Model;
+﻿using FrontDoorDesigner.Model;
 
 namespace FrontDoorDesigner.Tests;
 
@@ -80,4 +80,15 @@ public class SizeCheckTests
     [Fact]
     public void Frame_assembly_follows_the_door_name() =>
         Assert.Equal("Рама-3-ПК-120-мм.SLDASM", SizeCheck.FrameAssembly(T("3 ПК 120 мм")));
+
+    // Ловит: комплект проверялся бы только для одной основы (вторая после переключения стояла бы под старую дверь) или у других типов
+    [Fact]
+    public void Kit_covers_both_bases_of_door_100_only()
+    {
+        var kit = SizeCheck.Kit(T("2 ПК 100 мм"), 960, 2050);
+        Assert.Contains(kit, d => d.Component == "Монтажна-П-подібна-планка-горизонтальна" && d.ValueMm == 928);
+        Assert.Contains(kit, d => d.Component == "Стартовий-брус-вертикальний-лівий" && d.ValueMm == 1980);
+        Assert.Equal(2, kit.Where(d => d.Component == "Добір-горизонтальний").Select(d => d.Configuration).Distinct().Count());
+        Assert.Empty(SizeCheck.Kit(T("2 ПК 63 мм"), 960, 2050));
+    }
 }
