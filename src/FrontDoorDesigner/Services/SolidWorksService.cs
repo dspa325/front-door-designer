@@ -817,7 +817,10 @@ public sealed partial class SolidWorksService
             foreach (var v in verifyDriven)
             {
                 if ((object)((ModelDoc2)v.Doc).Parameter(v.Dimension) is not Dimension after) continue;
-                double got = (v.Configuration is null ? after.SystemValue : InConfiguration(v.Doc, after, v.Dimension, v.Configuration)) * 1000;
+                // размер под уравнением в неактивной конфигурации таблица параметров отдаёт по активной (29.11.2026: полотно в
+                // «поріг [33 мм]» читалось как 2000,052 при верных 2010,052) — сверяем только в активной, иначе — без проверки
+                if (v.Configuration is not null && ((v.Doc as ModelDoc2)?.GetActiveConfiguration() as Configuration)?.Name != v.Configuration) continue;
+                double got = after.SystemValue * 1000;
                 if (Math.Abs(got - v.WantedMm) < 0.01) continue;
                 _drivenMismatch.Add(v.Key);
                 missing.Add($"{v.What}: уравнение модели даёт {got.ToString("0.###", CultureInfo.InvariantCulture)}, приложение ждёт {v.WantedMm.ToString("0.###", CultureInfo.InvariantCulture)}");
