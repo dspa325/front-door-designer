@@ -1478,7 +1478,7 @@ public string DimsText => $"{Config.WidthMm} × {Config.HeightMm} мм";
             : [.. DoorTypes.Plan(_doorType, new SizeInput(Config.WidthMm, Config.HeightMm, Config.FrameSpec.SillHeight, Config.Hinge, Config.HingeCount, _partConfigs)),
                .. Architrave.Plan(_profileMm, Config.WidthMm, Config.HeightMm, FrontPostNow()),   // лиштва: ширина = лицевая − 1, длины по серии
                // погонажный комплект — от той же рамы: длины основы, добора и телескопического наличника
-               .. MouldingKit.Plan(_profileMm, _doorType is { Name.ProfileMm: 100 } ? Door100.Frame(Config.WidthMm, Config.HeightMm) : null,
+               .. MouldingKit.Plan(_profileMm, _doorType is { Name: { Contours: 2, ProfileMm: 100 } } ? Door100.Frame(Config.WidthMm, Config.HeightMm) : null,
                                    Config.MouldingKit && _modelKit is not null, Config.MouldingBase)];
 
     /// <summary>Полки, высота и подъём порога height — из его конфигурации; читать только активную (неактивная — нули).
@@ -1962,7 +1962,7 @@ public string DimsText => $"{Config.WidthMm} × {Config.HeightMm} мм";
             if (_doorType is { } scoped &&
                 scoped.Parts.Where(part => !_partConfigs.ContainsKey(part.Component)).Select(part => part.Component).ToList() is { Count: > 0 } unreadConfigs)
                 AddLog($"Тип «{item.Name}»: не прочитаны конфигурации {string.Join(", ", unreadConfigs)} — их размеры приложение не меняет.", LogLevel.Warn);
-            if (FrameDimensions.ReadPlan(_doorType?.Name.ProfileMm) is { Count: > 0 } sizePlan)
+            if (DoorTypes.LoadPlan(_doorType) is { Count: > 0 } sizePlan)
             {
                 var sizeRead = await _sw.ReadDimensionsAsync(sizePlan);
                 _frontPostMm = FrameDimensions.FrontPost(_doorType?.Name.ProfileMm, sizeRead);

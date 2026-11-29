@@ -39,7 +39,7 @@ public static class DoorTypes
     // загиб верхнего и нижнего отгиба полотна укорачивает его на 2 × 0,026 мм (замерено по модели, 09.11.2026)
     private const double LeafFoldMm = 0.052;
 
-    public static IReadOnlyList<DoorType> All { get; } = new[] { Type63(), Type100() };
+    public static IReadOnlyList<DoorType> All { get; } = new[] { Type63(), Type100(), Type3PK(100), Type3PK(120) };
 
     /// <summary>Тип по имени конфигурации верхней сборки — по всему имени: «3 ПК 100 мм» — не «2 ПК 100 мм».</summary>
     public static DoorType? Of(string? configuration) =>
@@ -47,6 +47,10 @@ public static class DoorTypes
 
     /// <summary>Тип «2 ПК» серии профиля — для прежних планов по серии (FrameDimensions.Plan, Door100.Plan).</summary>
     public static DoorType? OfProfile(int? profileMm) => All.FirstOrDefault(t => t.Name.Contours == 2 && t.Name.ProfileMm == profileMm);
+
+    /// <summary>Что читать при загрузке типа: у 2 ПК — прежний план серии (с лицевой стойкой для наличника), у остальных — план типа.</summary>
+    public static IReadOnlyList<FrameDimension> LoadPlan(DoorType? type) =>
+        type is { Name.Contours: 2 } ? FrameDimensions.ReadPlan(type.Name.ProfileMm) : ReadPlan(type);
 
     /// <summary>Размеры деталей типа по монтажному размеру — каждый в показанной конфигурации своей детали.</summary>
     public static IReadOnlyList<FrameDimension> Sizes(DoorType? type, SizeInput input) =>
@@ -131,5 +135,26 @@ public static class DoorTypes
         // фактическая ширина = верхняя стойка + 2 × 107 (стойки) − 74 (уши); высота — длина стоек
         // обратный расчёт: верхняя стойка + её разница (по умолчанию 140; конфигурацию здесь не знаем — как было)
         (top, post) => MountingSize.S100FromFrame(top + 140, post));
+    }
+
+    /// <summary>Разница верхней стойки и порога 3 ПК от ширины из заказа: просвет П-3К по таблице производства — W − 108 (фактическая
+    /// ширина W + 2, значит рама − 110); модель нарисована при 960 × 2050 (верх и порог 852 во всех конфигурациях, 29.11.2026).</summary>
+    public const double Rail3PK = 108;
+
+    /// <summary>3 ПК 100 / 120: в модели только рама (правые стойки, верх, порог; полотна, накладок и зеркал нет): верх и порог =
+    /// ширина − 108 во всех конфигурациях, стойки = высота (П-3К: фактическая высота = из заказа). Пределы — как у 2 ПК 100 (своих в
+    /// таблице нет).</summary>
+    private static DoorType Type3PK(int profileMm)
+    {
+        const string length = "Length@Base-Flange";
+        string mm = $"3-ПК-{profileMm}-мм";
+        return new DoorType(new DoorTypeName(3, profileMm), mm, (740, 1115, 1900, 2200), new TypeSize[]
+        {
+            new(PartRole.Top, $"Стійка-верхня-{mm}.SLDASM", $"Стійка-верхня-{mm}", length, s => s.WidthMm - Rail3PK),
+            new(PartRole.Sill, $"Стійка-нижня-поріг-{mm}.SLDASM", $"Поріг-{mm}", length, s => s.WidthMm - Rail3PK),
+            new(PartRole.HingePost, $"Стійка-петльова-{mm}.SLDASM", $"Стійка-петльова-права-{mm}", length, s => s.HeightMm),
+            new(PartRole.LockPost, $"Стійка-замкова-{mm}.SLDASM", $"Стійка-замкова-права-{mm}", length, s => s.HeightMm),
+        },
+        (top, post) => ((int)Math.Round(top + Rail3PK), (int)Math.Round(post)));
     }
 }

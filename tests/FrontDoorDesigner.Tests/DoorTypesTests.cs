@@ -1,4 +1,4 @@
-using FrontDoorDesigner.Model;
+﻿using FrontDoorDesigner.Model;
 
 namespace FrontDoorDesigner.Tests;
 
@@ -24,6 +24,8 @@ public class DoorTypesTests
     [Theory]
     [InlineData("2 ПК 63 мм", "2-ПК-63-мм")]
     [InlineData("2 ПК 100 мм", "2-ПК-100-мм")]
+    [InlineData("3 ПК 100 мм", "3-ПК-100-мм")]
+    [InlineData("3 ПК 120 мм", "3-ПК-120-мм")]
     public void Type_is_found_by_its_whole_name(string configuration, string door)
     {
         Assert.Equal(door, DoorTypes.Of(configuration)!.Door);
@@ -32,7 +34,7 @@ public class DoorTypesTests
 
     // Ловит: тип без описания (в модели ещё нет деталей) получает чужой план
     [Theory]
-    [InlineData("3 ПК 100 мм")]
+    [InlineData("2 ПК 90 мм")]
     [InlineData("За замовчуванням")]
     [InlineData(null)]
     public void Undescribed_type_writes_nothing(string? configuration)
@@ -42,14 +44,18 @@ public class DoorTypesTests
         Assert.Null(DoorTypes.OrderSize(DoorTypes.Of(configuration), Array.Empty<FrameDimension>()));
     }
 
-    // Ловит: тип описан не так, как остальные — без какой-то детали рамы или без полотна («по сути все типы одинаковы»)
+    // Ловит: тип описан не так, как остальные — без какой-то детали рамы или (у 2 ПК) без полотна («по сути все типы одинаковы»);
+    // у 3 ПК в модели только рама
     [Fact]
     public void Every_type_has_the_same_frame_and_leaf_roles()
     {
         Assert.NotEmpty(DoorTypes.All);
         foreach (var type in DoorTypes.All)
-            foreach (var role in new[] { PartRole.Top, PartRole.Sill, PartRole.HingePost, PartRole.LockPost, PartRole.Leaf })
+        {
+            foreach (var role in new[] { PartRole.Top, PartRole.Sill, PartRole.HingePost, PartRole.LockPost })
                 Assert.Contains(type.Sizes, s => s.Role == role);
+            if (type.Name.Contours == 2) Assert.Contains(type.Sizes, s => s.Role == PartRole.Leaf);
+        }
     }
 
     // Ловит: размер, прочитанный при загрузке типа, не тот, что приложение пишет — дверь «съехала» бы на первой синхронизации
@@ -60,6 +66,8 @@ public class DoorTypesTests
     [InlineData("2 ПК 100 мм", 860, 2050)]
     [InlineData("2 ПК 100 мм", 1050, 2100)]
     [InlineData("2 ПК 100 мм", 740, 1900)]
+    [InlineData("3 ПК 100 мм", 960, 2050)]
+    [InlineData("3 ПК 120 мм", 1050, 2150)]
     public void Order_size_read_back_is_the_one_written(string configuration, int w, int h)
     {
         var type = DoorTypes.Of(configuration)!;
@@ -75,6 +83,7 @@ public class DoorTypesTests
     [Theory]
     [InlineData("2 ПК 63 мм")]
     [InlineData("2 ПК 100 мм")]
+    [InlineData("3 ПК 100 мм")]
     public void Every_part_size_goes_to_the_shown_configuration(string configuration)
     {
         var plan = DoorTypes.Plan(DoorTypes.Of(configuration), In(860, 2050));
