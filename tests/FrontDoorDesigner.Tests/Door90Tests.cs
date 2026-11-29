@@ -1,9 +1,9 @@
-using FrontDoorDesigner.Model;
+﻿using FrontDoorDesigner.Model;
 
 namespace FrontDoorDesigner.Tests;
 
 /// <summary>2 ПК 90 «ва» (пользователь, 29.11.2026: «теперь 90»). Замеры с модели: при ширине 960 просвет между стойками 840
-/// (W − 120 по таблице), верх 896, порог 862, полотно 889,5 × 1980 (при 2050); стойки по таблице = высота − 1.</summary>
+/// (W − 120 по таблице), верх 896, полотно 889,5 × 1980 (при 2050); стойки по таблице = высота − 1.</summary>
 public class Door90Tests
 {
     private static double V(int w, int h, string component, string dimension) =>
@@ -13,7 +13,7 @@ public class Door90Tests
     // Ловит: при 960 приложение пишет в ширину не то, что стоит в модели (верх, порог, полотно)
     [Theory]
     [InlineData("Стійка-верхня-2-ПК-90-мм", "D2@Базова кромка1", 896)]
-    [InlineData("Поріг-2-ПК-90-мм", "D2@Базова кромка1", 862)]
+    [InlineData("Поріг-2-ПК-90-мм", "D2@Базова кромка1", 840)]   // = просвет: иначе сопряжения торцов со стойками не решаются
     [InlineData("Полотно-праве-2-ПК-90-мм", "D38@Основа__", 889.5)]
     [InlineData("Полотно-праве-2-ПК-90-мм", "D43@Основа__", 1980)]
     public void At_960_by_2050_widths_and_leaf_match_the_model(string component, string dimension, double mm) =>
