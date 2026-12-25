@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 
 namespace FrontDoorDesigner.Model;
@@ -45,13 +44,6 @@ public static class PowderColors
         return new Finish("powder" + c.Code, c.Name, "RAL " + c.Code, FinishKind.Ral, c.Hex);
     }
 
-    /// <summary>Ближайшая краска по RGB — для старых заказов с цветом рамы из каталога отделки.</summary>
-    public static PowderColor Nearest(string hex)
-    {
-        var (r, g, b) = Rgb(hex);
-        return All.MinBy(c => { var (cr, cg, cb) = Rgb(c.Hex); return (r - cr) * (r - cr) + (g - cg) * (g - cg) + (b - cb) * (b - cb); })!;
-    }
-
     public static (int R, int G, int B) Rgb(string hex)
     {
         string h = hex.TrimStart('#');
@@ -60,7 +52,7 @@ public static class PowderColors
 }
 
 /// <summary>Толщины одного порога: металл и краска (лицевая сторона), мм.</summary>
-/// <summary>HeightTweakMm, RiseTweakMm — правки высоты и подъёма этого порога в профиле крупно (размеры его конфигурации:
+/// <summary>HeightTweakMm, RiseTweakMm — правки высоты и подъёма этого порога (размеры его конфигурации:
 /// у каждой высоты свой подъём — 31 / 21 / 11), мм.</summary>
 /// <summary>Flanges — правки полок этого порога (свои у каждой высоты), см. <see cref="ProfileFlanges"/>.</summary>
 public sealed record SillSpec(double MetalMm = 1.0, double PaintMm = 0.25, double HeightTweakMm = 0, double RiseTweakMm = 0, FlangeOffsets? Flanges = null);
@@ -91,8 +83,6 @@ public sealed record FrameConstruction
     /// <summary>То же у ступеньки порога этой высоты (под низом полотна).</summary>
     public double SillGapShiftMm(int height) => Math.Round(LeafGapMm - BaseLeafGapMm + SillPaintMm(height) + LeafPaintMm, 3);
 
-    /// <summary>Готовый лист полотна: металл + краска с двух сторон.</summary>
-    public double LeafFinishedMm => Math.Round(LeafMetalMm + 2 * LeafPaintMm, 3);
     public int SillHeight { get; init; } = 43;
     public SillSpec Sill43 { get; init; } = new();
     public SillSpec Sill33 { get; init; } = new();
@@ -100,29 +90,26 @@ public sealed record FrameConstruction
     public SillMaterial SillMaterial { get; init; } = SillMaterial.Paint;
     public string FrameColor { get; init; } = "7016";
     public string LeafColor { get; init; } = "7016";
-    public string HingeColor { get; init; } = "7016";   // петли «папа» (выбор — в «Рамі», под количеством петель)
-    /// <summary>Петли «мама» (на полотне) — свой цвет (пользователь, 12.11.2026), выбор — во вкладке «Полотно».</summary>
+    public string HingeColor { get; init; } = "7016";   // петли «папа»
+    /// <summary>Петли «мама» (на полотне) — свой цвет (пользователь, 12.11.2026).</summary>
     public string FemaleHingeColor { get; init; } = "7016";
     /// <summary>Правки полок каждой стойки (смещения размеров SolidWorks, в т. ч. глубина и ширина профиля) — свои у петлевой,
     /// верхней и замковой (общие у стоек и порогов — только цвет, толщина металла и краска); пороги — в <see cref="SillSpec.Flanges"/>.</summary>
     public FlangeOffsets HingePost { get; init; } = FlangeOffsets.None;
     public FlangeOffsets TopPost { get; init; } = FlangeOffsets.None;
     public FlangeOffsets LockPost { get; init; } = FlangeOffsets.None;
-    /// <summary>Правки размеров деталей рамы (пластины) — как введены; см. <see cref="PlateParts"/>.</summary>
+    /// <summary>Правки размеров деталей рамы (пластины) — как введены.</summary>
     public IReadOnlyList<PartDimension> PartEdits { get => _partEdits; init => _partEdits = new ValueList<PartDimension>(value); }
     private readonly ValueList<PartDimension> _partEdits = new([]);
     /// <summary>Правки толщины листа деталей рамы (пластины из листового металла).</summary>
     public IReadOnlyList<SheetThickness> PartSheets { get => _partSheets; init => _partSheets = new ValueList<SheetThickness>(value); }
     private readonly ValueList<SheetThickness> _partSheets = new([]);
-    /// <summary>Правки деталей полотна (смещения от расчёта по чертежу) — см. <see cref="LeafParts"/>.</summary>
+    /// <summary>Правки деталей полотна (смещения от расчёта по чертежу).</summary>
     public IReadOnlyList<LeafPartEdit> LeafEdits { get => _leafEdits; init => _leafEdits = new ValueList<LeafPartEdit>(value); }
     private readonly ValueList<LeafPartEdit> _leafEdits = new([]);
 
     /// <summary>Лист стоек в SolidWorks — металл.</summary>
     public double PostSheetMm => Math.Round(PostMetalMm, 2);
-
-    /// <summary>Готовый лист стоек: металл + краска с двух сторон («s» на картинке).</summary>
-    public double PostFinishedMm => Math.Round(PostMetalMm + 2 * PostPaintMm, 2);
 
     /// <summary>Краска порога этой высоты (нержавейка не красится).</summary>
     public double SillPaintMm(int height) => SillMaterial == SillMaterial.Stainless ? 0 : Sill(height).PaintMm;
@@ -159,35 +146,4 @@ public sealed record FrameConstruction
         ProfilePart.LockPost => this with { LockPost = offsets },
         _ => WithSill(ProfileFlanges.SillHeightOf(part), Sill(ProfileFlanges.SillHeightOf(part)) with { Flanges = offsets }),
     };
-
-    /// <summary>Лист порога в SolidWorks — металл.</summary>
-    public double SillSheetMm(int height) => Math.Round(Sill(height).MetalMm, 2);
-
-    /// <summary>Готовый лист порога: металл + краска с двух сторон (нержавейка не красится).</summary>
-    public double SillFinishedMm(int height) => Math.Round(Sill(height).MetalMm + 2 * SillPaintMm(height), 2);
-}
-
-/// <summary>Счётчик толщины: шаг 0,1 мм; металл 0,5…3 мм, краска 0…1 мм (больше лист не построится на отбортовке
-/// 8 мм, а компенсация глубины стойки уйдёт в минус); ввод с запятой или точкой, без экспонент и NaN.</summary>
-public static class ThicknessInput
-{
-    /// <summary>Шаг металла — 0,1 мм, покраски — 0,05 мм (0,15, 0,25…).</summary>
-    public const double StepMm = 0.1, PaintStepMm = 0.05, MinMetalMm = 0.5, MinPaintMm = 0, MaxMetalMm = 3, MaxPaintMm = 1;
-
-    /// <summary>Зазор полотна до рамы (настройки): шаг 0,1 мм, от 1 до 6 мм.</summary>
-    public const double GapStepMm = 0.1, MinGapMm = 1, MaxGapMm = 6;
-
-    public static double Step(double value, double delta, double min, double max = double.PositiveInfinity)
-    {
-        // не по сетке шага (0,95 из модели при шаге 0,1) — к ближайшему значению сетки в сторону нажатия: 0,95 → 1,0 / 0,9
-        double grid = Math.Abs(delta), q = grid > 0 ? value / grid : 0;
-        double v = grid > 0 && Math.Abs(q - Math.Round(q)) > 1e-6
-            ? (delta > 0 ? Math.Ceiling(q) : Math.Floor(q)) * grid
-            : value + delta;
-        return double.IsFinite(v) ? Math.Round(Math.Clamp(v, min, max), 2) : min;
-    }
-
-    public static double? Parse(string text) =>
-        double.TryParse(text.Trim().Replace(',', '.'), NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
-                        CultureInfo.InvariantCulture, out double v) && double.IsFinite(v) ? v : null;
 }

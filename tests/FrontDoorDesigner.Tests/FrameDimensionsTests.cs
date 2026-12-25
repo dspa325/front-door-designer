@@ -127,7 +127,7 @@ public class FrameDimensionsTests
             .Select(d => d with { ValueMm = d.Component == "Стійка-верхня-2-ПК-63-мм" ? rail : d.Component.StartsWith("Стійка-петльова-права") ? post : double.NaN })
             .ToList();
 
-        Assert.Equal((width, height), FrameDimensions.OrderSize(63, read));
+        Assert.Equal((width, height), DoorTypes.OrderSize(DoorTypes.OfProfile(63), read));
     }
 
     // Ловит: прочиталось не всё (деталь не загружена, другая серия) — подставляется мусор вместо замера по геометрии
@@ -135,8 +135,8 @@ public class FrameDimensionsTests
     public void Order_size_needs_rail_and_post()
     {
         var onlyRail = FrameDimensions.Plan(63, 0, 0).Select(d => d with { ValueMm = d.Component == "Стійка-верхня-2-ПК-63-мм" ? 880 : double.NaN }).ToList();
-        Assert.Null(FrameDimensions.OrderSize(63, onlyRail));
-        Assert.Null(FrameDimensions.OrderSize(90, FrameDimensions.Plan(63, 960, 2050)));
+        Assert.Null(DoorTypes.OrderSize(DoorTypes.OfProfile(63), onlyRail));
+        Assert.Null(DoorTypes.OrderSize(DoorTypes.OfProfile(90), FrameDimensions.Plan(63, 960, 2050)));
     }
 
     // Ловит: для серии без правил приложение пишет в чужие детали

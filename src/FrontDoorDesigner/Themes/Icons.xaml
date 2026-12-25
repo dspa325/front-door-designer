@@ -3,91 +3,11 @@
 
     <!-- Контурные иконки в сетке 24×24, рисуются StrokeIcon -->
 
-    <StreamGeometry x:Key="I.Door">M6 21V4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V21M3.5 21h17M14.5 11v2</StreamGeometry>
-    <StreamGeometry x:Key="I.Models">M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z</StreamGeometry>
-    <StreamGeometry x:Key="I.Ruler">M3.5 16.5 16.5 3.5l4 4-13 13zM7.5 12.5l2 2M10.5 9.5l2 2M13.5 6.5l2 2</StreamGeometry>
-    <StreamGeometry x:Key="I.Palette">M12 3a9 9 0 1 0 0 18c1.2 0 1.7-.9 1.7-1.7 0-1-.8-1.3-.8-2.2 0-.9.7-1.6 1.6-1.6h2A4.5 4.5 0 0 0 21 11c0-4.4-4-8-9-8zM7.5 12h.01M9.5 7.5h.01M14.5 7.5h.01</StreamGeometry>
-    <StreamGeometry x:Key="I.Handle">M15 3v18M8.5 7H15M8.5 17H15</StreamGeometry>
-    <StreamGeometry x:Key="I.Export">M12 3v12M7.5 10.5 12 15l4.5-4.5M4.5 15v4.5h15V15</StreamGeometry>
-    <StreamGeometry x:Key="I.Save">M5 3.5h11l3 3v14H5zM8 3.5V8h7V3.5M8 20.5V14h8v6.5</StreamGeometry>
-    <StreamGeometry x:Key="I.Open">M3.5 6.5V19a1 1 0 0 0 1 1h15a1 1 0 0 0 1-1V9a1 1 0 0 0-1-1H12l-2-2.5H4.5a1 1 0 0 0-1 1z</StreamGeometry>
-    <StreamGeometry x:Key="I.Sync">M4.5 12A7.5 7.5 0 0 1 17.8 7.2M19.5 4v4h-4M19.5 12A7.5 7.5 0 0 1 6.2 16.8M4.5 20v-4h4</StreamGeometry>
-    <StreamGeometry x:Key="I.Sun">M12 16.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4</StreamGeometry>
-    <StreamGeometry x:Key="I.Moon">M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z</StreamGeometry>
-    <StreamGeometry x:Key="I.Dims">M3.5 7.5v9M20.5 7.5v9M3.5 12h17M6.5 9.5 3.5 12l3 2.5M17.5 9.5l3 2.5-3 2.5</StreamGeometry>
-    <StreamGeometry x:Key="I.Grid">M3.5 3.5h17v17h-17zM3.5 9.2h17M3.5 14.8h17M9.2 3.5v17M14.8 3.5v17</StreamGeometry>
-    <StreamGeometry x:Key="I.Section">M6.5 3.5h11v17h-11zM2.5 12h19</StreamGeometry>
-    <StreamGeometry x:Key="I.Cube">M12 2.8l8 4.6v9.2l-8 4.6-8-4.6V7.4zM12 12l8-4.6M12 12v9.2M12 12 4 7.4</StreamGeometry>
-    <StreamGeometry x:Key="I.Assembly">M8 3.5l4.5 2.5v5L8 13.5 3.5 11V6zM16 10.5l4.5 2.5v5L16 20.5 11.5 18v-5z</StreamGeometry>
-    <StreamGeometry x:Key="I.Sketch">M4 20l1-4L16 5l3 3L8 19zM14 7l3 3</StreamGeometry>
-    <StreamGeometry x:Key="I.Feature">M4 16.5l8 4 8-4M4 12l8 4 8-4M12 3.5 4 7.5l8 4 8-4z</StreamGeometry>
-    <StreamGeometry x:Key="I.Mates">M8.5 15.5l7-7M10 6.5l1.8-1.8a4 4 0 0 1 5.7 5.7L15.7 12.2M14 17.5l-1.8 1.8a4 4 0 0 1-5.7-5.7l1.8-1.8</StreamGeometry>
-    <StreamGeometry x:Key="I.Folder">M3.5 6.5V19a1 1 0 0 0 1 1h15a1 1 0 0 0 1-1V9a1 1 0 0 0-1-1H12l-2-2.5H4.5a1 1 0 0 0-1 1z</StreamGeometry>
     <StreamGeometry x:Key="I.Plus">M12 5v14M5 12h14</StreamGeometry>
     <StreamGeometry x:Key="I.Minus">M5 12h14</StreamGeometry>
-    <StreamGeometry x:Key="I.Fit">M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5</StreamGeometry>
     <StreamGeometry x:Key="I.ChevronLeft">M14.5 6l-6 6 6 6</StreamGeometry>
     <StreamGeometry x:Key="I.ChevronRight">M9.5 6l6 6-6 6</StreamGeometry>
-    <StreamGeometry x:Key="I.ChevronDown">M6 9.5l6 6 6-6</StreamGeometry>
-    <StreamGeometry x:Key="I.Check">M5 12.5l4.5 4.5L19 7.5</StreamGeometry>
-    <StreamGeometry x:Key="I.Search">M10.5 17.5a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20.5 20.5l-5-5</StreamGeometry>
-    <StreamGeometry x:Key="I.Lock">M6 11h12v9.5H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3</StreamGeometry>
-    <!-- замок главного экрана (как у Tesla): закрыт — дуга сомкнута, открыт — дуга откинута вправо -->
-    <StreamGeometry x:Key="I.LockClosed">M6 11h12v9.5H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3M12 14.5v2.5</StreamGeometry>
-    <StreamGeometry x:Key="I.LockOpen">M6 11h12v9.5H6zM8.5 11V7.5a3.5 3.5 0 0 1 6.8-1.2M12 14.5v2.5</StreamGeometry>
     <!-- кнопка питания (главный экран, закрыть программу): дуга с чертой, без круга -->
     <StreamGeometry x:Key="I.Power">M6.86 6.87A8 8 0 1 0 17.14 6.87M12 3V12</StreamGeometry>
-    <!-- меню главного экрана (столбик справа): «Дом» — домик, «Конструкция» — половина шестерёнки с дугой, справа — линии «схемы» с кружками на концах,
-         «Отделка» — малярный валик, «Фурнитура» — ручка-рычаг на розетке, «Экспорт» — лоток со стрелкой вверх -->
-    <StreamGeometry x:Key="I.Home">M3.5 11L12 4l8.5 7M5.5 9.5V20h13V9.5M10 20v-5.5h4V20</StreamGeometry>
-    <!-- рулон металу: торець з отвором, тіло рулону, лист, що сходить знизу -->
-    <StreamGeometry x:Key="I.Coil">M7.5 5.5A5 6.5 0 1 1 7.5 18.5A5 6.5 0 1 1 7.5 5.5Z M7.5 9.6A1.9 2.4 0 1 1 7.5 14.4A1.9 2.4 0 1 1 7.5 9.6Z M7.5 5.5H15 M15 5.5A5 6.5 0 0 1 15 18.5H7.5 M15 18.5L17.5 21.5H22.5L20 18.5H15</StreamGeometry>
-    <!-- стопка плит МДФ -->
-    <StreamGeometry x:Key="I.Mdf">M2.5 7.5L12 4L21.5 7.5V16.5L12 20L2.5 16.5Z M2.5 7.5L12 11L21.5 7.5 M12 11V20 M2.5 10.5L12 14L21.5 10.5 M2.5 13.5L12 17L21.5 13.5</StreamGeometry>
-    <!-- рама: коробка з прорізом -->
-    <StreamGeometry x:Key="I.FramePart">M5 21.5V2.5H19V21.5 M8 21.5V5.5H16V21.5 M5 21.5H8 M16 21.5H19</StreamGeometry>
-    <!-- полотно з натискною ручкою -->
-    <StreamGeometry x:Key="I.LeafPart">M7 2.5H17V21.5H7Z M9.2 10.5H10.8V15H9.2Z M10.8 11.4H13.6</StreamGeometry>
-    <!-- накладка з фрезеруванням -->
-    <StreamGeometry x:Key="I.Overlay">M6 2.5H18V21.5H6Z M9.5 5.5V18.5 M12.5 9V18.5</StreamGeometry>
-    <!-- лиштва навколо прорізу, кути під 45° -->
-    <StreamGeometry x:Key="I.Architrave">M3.5 21.5V2.5H20.5V21.5 M6.5 21.5V5.5H17.5V21.5 M3.5 2.5L6.5 5.5 M20.5 2.5L17.5 5.5</StreamGeometry>
-    <!-- фрамуга над дверима -->
-    <StreamGeometry x:Key="I.Transom">M5 2.5H19V8H5Z M5 10H19V21.5H5Z M7.5 5.25H16.5</StreamGeometry>
-    <!-- добори: рама з розширенням по глибині -->
-    <StreamGeometry x:Key="I.Extension">M6.5 21.5V5.5H17.5V21.5 M3 21.5V2H21V21.5 M3 2L6.5 5.5 M21 2L17.5 5.5</StreamGeometry>
-    <!-- ручка: розетка і важіль -->
-    <StreamGeometry x:Key="I.Handles">M6.5 8.5A2.5 2.5 0 1 1 6.5 13.5A2.5 2.5 0 1 1 6.5 8.5Z M9 11H20.5 M6.5 13.5V18</StreamGeometry>
-    <!-- дверне вічко -->
-    <StreamGeometry x:Key="I.Peephole">M12 4A8 8 0 1 1 12 20A8 8 0 1 1 12 4Z M12 8.5A3.5 3.5 0 1 1 12 15.5A3.5 3.5 0 1 1 12 8.5Z M12 11A1 1 0 1 1 12 13A1 1 0 1 1 12 11Z</StreamGeometry>
-    <!-- врізний замок: корпус, лицьова планка, отвір під циліндр -->
-    <StreamGeometry x:Key="I.DoorLock">M8 3H17V21H8Z M8 3H6V21H8 M12.5 9.5A1.5 1.5 0 1 1 12.5 12.5A1.5 1.5 0 1 1 12.5 9.5Z M12.5 12.5V15.5</StreamGeometry>
-    <StreamGeometry x:Key="I.Build">M3.6 3.8L11.4 1.4V22.4L3.6 20.5Z M9.4 11.8v0.9 M13.3 3.2H17V12.6 M13.4 14.1h7.2v6.4h-7.2Z M15.6 16h2.8</StreamGeometry>
-    <StreamGeometry x:Key="I.Finish">M4.5 4h12v5h-12zM16.5 6.5h3v5.5h-8.5v2.5M9.5 14.5h3v6h-3z</StreamGeometry>
-    <StreamGeometry x:Key="I.Hardware">M4.5 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M10.5 12h9M7.5 15v5</StreamGeometry>
-    <StreamGeometry x:Key="I.MenuExport">M12 15V4M8 8l4-4 4 4M5 13.5v6.5h14v-6.5</StreamGeometry>
-    <!-- шестерёнка «Настройки» -->
-    <StreamGeometry x:Key="I.Gear">M18.70,9.97 L21.03,10.26 L21.03,13.74 L18.70,14.03 L18.17,15.30 L19.62,17.16 L17.16,19.62 L15.30,18.17 L14.03,18.70 L13.74,21.03 L10.26,21.03 L9.97,18.70 L8.70,18.17 L6.84,19.62 L4.38,17.16 L5.83,15.30 L5.30,14.03 L2.97,13.74 L2.97,10.26 L5.30,9.97 L5.83,8.70 L4.38,6.84 L6.84,4.38 L8.70,5.83 L9.97,5.30 L10.26,2.97 L13.74,2.97 L14.03,5.30 L15.30,5.83 L17.16,4.38 L19.62,6.84 L18.17,8.70Z M15,12 A3,3 0 1 1 9,12 A3,3 0 1 1 15,12Z</StreamGeometry>
-    <StreamGeometry x:Key="I.Glass">M5 3.5h14v17H5zM8.5 14.5l6-6M8.5 10l2-2</StreamGeometry>
-    <StreamGeometry x:Key="I.WinMin">M6 12h12</StreamGeometry>
-    <StreamGeometry x:Key="I.WinMax">M6.5 6.5h11v11h-11z</StreamGeometry>
-    <StreamGeometry x:Key="I.WinRestore">M8.5 9.5h8v8h-8zM7 14.5V7.5h8</StreamGeometry>
-    <StreamGeometry x:Key="I.WinClose">M7 7l10 10M17 7 7 17</StreamGeometry>
-    <StreamGeometry x:Key="I.ArrowLeft">M19.5 12h-15M10.5 6l-6 6 6 6</StreamGeometry>
-    <StreamGeometry x:Key="I.Expand">M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7</StreamGeometry>
-    <StreamGeometry x:Key="I.ViewOut">M7 20.5V4h10v16.5M4 20.5h16M14 12h1</StreamGeometry>
-    <StreamGeometry x:Key="I.ViewIn">M7 20.5V4h10v16.5M4 20.5h16M14 4l-4 2v14.5l4-2M11.5 12.5h.01</StreamGeometry>
-    <StreamGeometry x:Key="I.View3D">M12 2.8l8 4.6v9.2l-8 4.6-8-4.6V7.4zM12 12l8-4.6M12 12v9.2M12 12 4 7.4</StreamGeometry>
-    <StreamGeometry x:Key="I.Image">M4 5h16v14H4zM4 15.5l5-5 4 4 2.5-2.5 4.5 4.5M15.5 9h.01</StreamGeometry>
-    <StreamGeometry x:Key="I.Swatch">M5 5h14v14H5z</StreamGeometry>
-    <StreamGeometry x:Key="I.Realistic">M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8 9.5a4.5 4.5 0 0 1 4-2.5</StreamGeometry>
-    <StreamGeometry x:Key="I.Hybrid">M12 2.8l8 4.6v9.2l-8 4.6-8-4.6V7.4zM12 12l8-4.6M12 12v9.2M12 12 4 7.4M8 9.7v9M16 9.7v9</StreamGeometry>
-    <StreamGeometry x:Key="I.Wire">M4 4h16v16H4zM4 4l16 16M12 4v16M4 12h16</StreamGeometry>
-    <StreamGeometry x:Key="I.Clipboard">M9 3.5h6v3H9zM7 5H5v15.5h14V5h-2M8.5 11h7M8.5 15h5</StreamGeometry>
-    <StreamGeometry x:Key="I.Bookmark">M6.5 3.5h11v17L12 16.5l-5.5 4z</StreamGeometry>
-    <StreamGeometry x:Key="I.Menu">M4 7h16M4 12h16M4 17h16</StreamGeometry>
-    <StreamGeometry x:Key="I.New">M6 3.5h8l4 4v13H6zM14 3.5v4h4M12 11v6M9 14h6</StreamGeometry>
-    <StreamGeometry x:Key="I.Exit">M14 4.5H5.5v15H14M10 12h10M16.5 8.5 20 12l-3.5 3.5</StreamGeometry>
-    <StreamGeometry x:Key="I.Pencil">M4 20l1-4L16 5l3 3L8 19zM14 7l3 3</StreamGeometry>
 
 </ResourceDictionary>

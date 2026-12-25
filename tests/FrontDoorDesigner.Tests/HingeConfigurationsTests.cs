@@ -13,24 +13,6 @@ public class HingeConfigurationsTests
     private const string Leaf = "Полотно-2-ПК-63-мм.SLDASM";
     private const string Trims = "Лиштва.SLDASM";   // МДФ\Лиштва, в верхней сборке (папка «МДФ»)
 
-    // Ловит: погашенная папка «МДФ» (лиштв в дереве нет) не даёт сменить сторону — стойки, полотно и петли остаются прежними
-    // (пользователь, 13.11.2026: «программа не переключает с лево на право»). Лиштвы — отдельно, не «всё или ничего»
-    [Theory]
-    [InlineData(HingeSide.Left, true)]
-    [InlineData(HingeSide.Right, false)]
-    public void Trims_switch_apart_from_the_side(HingeSide side, bool left)
-    {
-        Assert.DoesNotContain(FrameSide.Plan(63, side), s => s.Assembly == Trims);
-        Assert.Equal(new[]
-        {
-            new ComponentSwitch(Trims, "Лиштва-суцільна-ліва", left),
-            new ComponentSwitch(Trims, "Лиштва-суцільна-права", !left),
-            new ComponentSwitch(Trims, "Лиштва-під-петлі-ліва", left),
-            new ComponentSwitch(Trims, "Лиштва-під-петлі-права", !left),
-        }, FrameSide.TrimPlan(63, side));
-        Assert.Empty(FrameSide.TrimPlan(90, side));
-    }
-
     // Ловит: при петлях слева каркас полотна (сопряжён с правым полотном) разъезжается — у левого полотна свой набор «…-2»
     // (пользователь, 20.11.2026: «она разъехалась»); включён набор своей стороны, другой погашен
     [Theory]

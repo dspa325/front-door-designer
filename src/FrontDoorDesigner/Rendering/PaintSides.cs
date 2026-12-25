@@ -51,63 +51,6 @@ public static class PaintSides
         }).ToArray();
     }
 
-    /// <summary>Внутренние стороны полотна (по треугольнику): лист — две параллельные стороны на толщину листа (самое частое расстояние); ближняя к
-    /// середине полотна — внутренняя (металл), дальняя — наружная (краска); грань без пары (торец, сгиб) — наружная
-    /// (пользователь: «внутри цвет метал»). center — середина полотна; координаты — метры.</summary>
-    public static bool[] LeafInner(IReadOnlyList<Point3D> triangles, Point3D center)
-    {
-        int n = triangles.Count / 3;
-        var keys = new (int Nx, int Ny, int Nz, double D)[n];
-        var planes = new Dictionary<(int, int, int), List<double>>();
-        for (int i = 0; i < n; i++)
-        {
-            Point3D a = triangles[3 * i], b = triangles[3 * i + 1], c = triangles[3 * i + 2];
-            var normal = Vector3D.CrossProduct(b - a, c - a);
-            if (normal.Length < 1e-15) { keys[i] = (0, 0, 0, double.NaN); continue; }
-            normal.Normalize();
-            // направление без знака: наибольшая составляющая — положительная
-            double big = Math.Abs(normal.X) >= Math.Abs(normal.Y) && Math.Abs(normal.X) >= Math.Abs(normal.Z) ? normal.X
-                       : Math.Abs(normal.Y) >= Math.Abs(normal.Z) ? normal.Y : normal.Z;
-            if (big < 0) normal = -normal;
-            var centroid = new Point3D((a.X + b.X + c.X) / 3, (a.Y + b.Y + c.Y) / 3, (a.Z + b.Z + c.Z) / 3);
-            double d = Vector3D.DotProduct(centroid - center, normal) * 1000;   // мм от середины по нормали, со знаком
-            var dir = ((int)Math.Round(normal.X * 40), (int)Math.Round(normal.Y * 40), (int)Math.Round(normal.Z * 40));
-            keys[i] = (dir.Item1, dir.Item2, dir.Item3, Math.Round(d, 2));
-            if (!planes.TryGetValue(dir, out var list)) planes[dir] = list = [];
-            list.Add(Math.Round(d, 2));
-        }
-        var levels = planes.ToDictionary(p => p.Key, p => p.Value.Distinct().OrderBy(v => v).ToArray());
-        // толщина листа — самое частое расстояние между соседними параллельными сторонами (0,2–3 мм, по числу треугольников):
-        // иначе «парой» становилась стенка соседней ступеньки (видимая стенка полотна красилась как внутренняя)
-        var gaps = new Dictionary<double, int>();
-        foreach (var (key, list) in planes)
-        {
-            var all = levels[key];
-            foreach (var group in list.GroupBy(v => v))
-            {
-                int k = Array.IndexOf(all, group.Key);
-                foreach (int j in new[] { k - 1, k + 1 })
-                {
-                    if (j < 0 || j >= all.Length || Math.Sign(all[j]) != Math.Sign(group.Key)) continue;
-                    double gap = Math.Round(Math.Abs(Math.Abs(all[j]) - Math.Abs(group.Key)), 2);
-                    if (gap is >= 0.2 and <= 3) gaps[gap] = gaps.GetValueOrDefault(gap) + group.Count();
-                }
-            }
-        }
-        double sheet = gaps.Count == 0 ? double.NaN : gaps.MaxBy(g => g.Value).Key;
-        var inner = new bool[n];
-        if (double.IsNaN(sheet)) return inner;
-        for (int i = 0; i < n; i++)
-        {
-            var (nx, ny, nz, d) = keys[i];
-            if (double.IsNaN(d) || !levels.TryGetValue((nx, ny, nz), out var all)) continue;
-            // пара ровно на толщину листа — дальше от середины (та же сторона от неё): тогда эта — внутренняя
-            double far = Math.Abs(d);
-            inner[i] = all.Any(o => Math.Sign(o) == Math.Sign(d) && Math.Abs(Math.Abs(o) - far - sheet) <= 0.08);
-        }
-        return inner;
-    }
-
     /// <summary>Цвет внутренних сторон: некрашеный металл; нержавеющий порог — нержавейка и внутри.</summary>
     public static Color InnerColor(Color outer) =>
         outer == Color.FromRgb(0xB8, 0xBD, 0xC2) ? outer : BareMetal;   // PowderColors.StainlessHex

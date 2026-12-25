@@ -530,6 +530,9 @@ public partial class DoorViewport : UserControl
 
     public bool HasScene => _scene is not null;
 
+    /// <summary>В сцене есть полотно, которое можно открыть (у рам без полотна — «3 ПК» — замок на экране не нужен).</summary>
+    public bool HasLeaf => _scene?.LeafRotation is not null;
+
     private void OnBackdropChanged()
     {
         // шоурум: свой фон даёт главный экран (светлый, с переходом в пол) — окно 3D прозрачное

@@ -69,6 +69,14 @@ public sealed class DoorScene
     public List<(SeamEdge Edge, bool Outside)> Seams { get; } = new();
     public List<(SeamEdge Edge, bool Outside)> LeafSeams { get; } = new();
     public Transform3D? LeafTransform { get; set; }
+
+    /// <summary>Полотно как коробка (стальное полотно с накладками МДФ, в его собственных осях — до поворота LeafTransform):
+    /// за ней не видно линий рамы. Пусто — полотно не выделено.</summary>
+    public Rect3D LeafSlab { get; set; } = Rect3D.Empty;
+
+    /// <summary>Детали рамы как коробки (стойки, порог, лиштва — в осях сцены): за ними не видно линий полотна
+    /// (пользователь, 23.12.2026: «через стойки видно полотно»).</summary>
+    public List<Rect3D> FrameBlocks { get; } = new();
     /// <summary>Середина толщины двери по Z: камера дальше неё — смотрим снаружи.</summary>
     public double MiddleZ { get; set; }
     public double FrontZ { get; set; }
@@ -118,19 +126,6 @@ internal static class Materials
     public static Material Lit(Color color, double specular, double power) => Build(new SolidColorBrush(color), specular, power);
 
     public static Material Lit(Brush brush, double specular, double power) => Build(brush, specular, power);
-
-    /// <summary>Неосвещаемый материал: цвет берётся прямо из текстуры с «запечённым» светом.
-    /// opacity &lt; 1 — полупрозрачная поверхность (полированный пол, сквозь который видно отражение).</summary>
-    public static Material Unlit(Brush brush, double opacity = 1)
-    {
-        var black = new SolidColorBrush(Colors.Black) { Opacity = opacity };
-        brush.Opacity = opacity;
-        var group = new MaterialGroup();
-        group.Children.Add(new DiffuseMaterial(black));
-        group.Children.Add(new EmissiveMaterial(brush));
-        group.Freeze();
-        return group;
-    }
 
     private static Material Build(Brush diffuse, double specular, double power)
     {

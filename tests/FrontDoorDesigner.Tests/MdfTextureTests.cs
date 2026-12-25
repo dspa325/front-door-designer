@@ -105,14 +105,6 @@ public class MdfTextureTests
     [InlineData("2-ПК-100-мм-1/Полотно-2-ПК-100-мм-1/Полотно-праве-2-ПК-100-мм-1", null)]
     public void Zone_of_mdf_parts(string mesh, FinishZone? zone) => Assert.Equal(zone, MdfLook.ZoneOf(mesh));
 
-    [Fact]
-    public void Dobor_and_telescopic_take_architrave_color()
-    {
-        var architrave = Color.FromRgb(0x11, 0x22, 0x33);
-        foreach (var mesh in new[] { "Добір-1/Добір-горизонтальний-1", "Лиштва-телескопічна-1/Лиштва-телескопічна-права-1" })
-            Assert.Equal(architrave, ConstructionLook.ColorOf(mesh, new FrameConstruction(), Colors.Red, architrave));
-    }
-
     // Ловит: волокна поперёк детали — у стойки лиштвы они идут по высоте, у верхней — по длине (вдоль X)
     [Fact]
     public void Grain_runs_along_the_long_side()
@@ -187,11 +179,20 @@ public class MdfTextureTests
         Assert.All(rest, p => Assert.Equal(0.512, p.X, 9));
     }
 
-    // Ловит: в сцене из SolidWorks МДФ залит сплошным цветом — должна быть текстура дерева с координатами
+    // Ловит: в сцене из SolidWorks МДФ залит сплошным цветом — должна быть картинка декора из модели с координатами
+    // (23.12.2026: декор — картинка внешнего вида детали в модели, а не свой рисунок дерева приложения)
     [Fact]
-    public void Scene_paints_mdf_from_solidworks_with_wood_texture()
+    public void Scene_paints_mdf_from_solidworks_with_the_decor_picture_of_the_model()
     {
-        var mdf = new RawMesh("Накладки-1/573.1-Зовнішня-1", Box(0.9, 2.0), Colors.Gray, 1);
+        string picture = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"fdd-decor-{System.Guid.NewGuid():N}.png");
+        using (var file = System.IO.File.Create(picture))
+        {
+            var png = new System.Windows.Media.Imaging.PngBitmapEncoder();
+            png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(
+                System.Windows.Media.Imaging.BitmapSource.Create(2, 5, 96, 96, PixelFormats.Bgra32, null, Enumerable.Repeat((byte)120, 40).ToArray(), 8)));
+            png.Save(file);
+        }
+        var mdf = new RawMesh("Накладки-1/573.1-Зовнішня-1", Box(0.9, 2.0), Colors.Gray, 1, Picture: picture);
         var metal = new RawMesh("2-ПК-100-мм-1/Рама-2-ПК-100-мм-1/Стійка-верхня-2-ПК-100-мм-1", Box(1.0, 0.1, -0.1), Colors.Gray, 1);
         var model = ModelFitter.Fit(new[] { mdf, metal })!;
         var scene = DoorSceneBuilder.Build(new DoorConfiguration(), SceneBackdrop.Studio, model, "test");
@@ -205,6 +206,18 @@ public class MdfTextureTests
         Assert.Contains(parts, g => Diffuse(g.Material) is SolidColorBrush);
         var steel = scene.MeshNames.Where(kv => kv.Value == metal.Name).Select(kv => kv.Key).First();
         Assert.IsType<SolidColorBrush>(Diffuse(steel.Material));
+        System.IO.File.Delete(picture);
+    }
+
+    // МДФ без картинки в модели (наличник с видом «тон») — цветом модели, своего дерева приложение не кладёт
+    [Fact]
+    public void Mdf_without_a_decor_picture_keeps_the_colour_of_the_model()
+    {
+        var tone = Color.FromRgb(0xC9, 0x8B, 0x3C);
+        var architrave = new RawMesh("Лиштва-1/Лиштва-верхня-1", Box(1.0, 0.1), tone, 1);
+        var scene = DoorSceneBuilder.Build(new DoorConfiguration(), SceneBackdrop.Studio, ModelFitter.Fit(new[] { architrave })!, "test");
+        var parts = scene.MeshNames.Where(kv => kv.Value == architrave.Name).Select(kv => kv.Key).ToList();
+        Assert.All(parts, g => Assert.Equal(tone, Assert.IsType<SolidColorBrush>(Diffuse(g.Material)).Color));
     }
 
     private static Brush Diffuse(Material m) => m switch

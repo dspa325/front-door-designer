@@ -25,10 +25,10 @@ public class LocalizationTests
         var changed = new List<string?>();
         strings.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
 
-        Assert.Equal("Налаштування", strings["settings.title"]);
+        Assert.Equal("Ширина", strings["size.width"]);
         strings.Language = "en";
 
-        Assert.Equal("Settings", strings["settings.title"]);
+        Assert.Equal("Width", strings["size.width"]);
         Assert.Contains("Item[]", changed);
     }
 
@@ -40,7 +40,7 @@ public class LocalizationTests
     {
         var strings = new Strings(new UiSettings { Language = language });
 
-        Assert.Equal(text, strings.Format("fmt.mm1", 0.5));
+        Assert.Equal(text, strings.Format("fmt.mm", 0.5));
     }
 
     // Ловит: язык и шрифт сбрасываются при перезапуске; без файла — украинский и Segoe UI

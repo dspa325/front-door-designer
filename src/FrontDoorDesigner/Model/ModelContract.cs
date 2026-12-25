@@ -6,11 +6,11 @@ using System.Text;
 namespace FrontDoorDesigner.Model;
 
 /// <summary>Что именно код ждёт от модели: компонент в сборке, размер детали компонента, размер детали по файлу, конфигурация
-/// компонента, сопряжение сборки, файл детали.</summary>
-public enum ContractKind { Component, Dimension, PartDimension, Configuration, Mate, PartFile, MirrorLink }
+/// компонента, файл детали.</summary>
+public enum ContractKind { Component, Dimension, PartDimension, Configuration, PartFile, MirrorLink }
 
 /// <summary>Одно имя модели SolidWorks, на которое опирается код. Assembly — файл сборки, Component — компонент в ней (у
-/// PartDimension и PartFile — файл детали), Name — размер, конфигурация или сопряжение, Configuration — конфигурация детали, в
+/// PartDimension и PartFile — файл детали), Name — размер или конфигурация, Configuration — конфигурация детали, в
 /// которой пишется размер (null — любая). Source — какой план это имя выдал.</summary>
 public sealed record ContractItem(ContractKind Kind, string Assembly, string Component, string Name, string? Configuration, string Source)
 {
@@ -25,7 +25,7 @@ public sealed record ContractMiss(ContractItem Item, string Reason);
 public sealed record ContractReport(int Checked, IReadOnlyList<ContractMiss> Missing, IReadOnlyList<ContractMiss> Unverified,
                                     IReadOnlyList<string> Notes, int Opened, TimeSpan Elapsed);
 
-/// <summary>Договор между кодом и моделью: все имена компонентов, размеров, конфигураций и сопряжений, которые выдают планы записи
+/// <summary>Договор между кодом и моделью: все имена компонентов, размеров и конфигураций, которые выдают планы записи
 /// и чтения. Имена не дублируются здесь руками — они собираются вызовом тех же планов по всем вариантам двери (тип, сторона,
 /// количество петель, порог), поэтому новая строка в таблице типов попадает в сверку сама. Сверяет с моделью служба
 /// (<c>SolidWorksService.CheckContractAsync</c>), только чтением.</summary>
@@ -67,23 +67,14 @@ public static class ModelContract
         {
             foreach (var d in dims) Add(ContractKind.PartDimension, "", d.Part, d.Dimension, d.Configuration, source);
         }
-        void Construction(ConstructionWrite w, string source)
-        {
-            foreach (var s in w.Sheets) Add(ContractKind.PartFile, "", s.Part, "", null, source);
-            Configs(w.Configurations, source);
-            foreach (var c in w.Components) Component(c.Assembly, c.Component, source);
-            foreach (var s in w.States) Component(s.Assembly, s.Component, source);
-            PartDims(w.Dimensions, source);
-        }
 
-        var folders = new AppearanceFolders("", "");
         var noConfigs = new Dictionary<string, string>();
         foreach (var type in DoorTypes.All)
         {
             int profile = type.Name.ProfileMm;
             string t = type.Configuration;
             int width = (type.Limits.MinWidth + type.Limits.MaxWidth) / 2, height = (type.Limits.MinHeight + type.Limits.MaxHeight) / 2;
-            // планы по серии профиля (петли, конструкция, сторона, наличник…) — у 2 ПК 63 и 100; у остальных — только размеры типа
+            // планы по серии профиля (петли, чтение конструкции, сторона, наличник…) — у 2 ПК 63 и 100; у остальных — только размеры типа
             if (!DoorTypes.IsSeriesPlanned(type))
             {
                 Dims(DoorTypes.Plan(type, new SizeInput(width, height, 0, HingeSide.Right, 3, noConfigs)), $"{t}: размеры двери");
@@ -98,15 +89,24 @@ public static class ModelContract
                     {
                         Dims(DoorTypes.Plan(type, new SizeInput(width, height, sill, side, count, noConfigs)), $"{t} · {s}: размеры двери");
                         Switches(FrameHinges.Plan(profile, side, count), $"{t} · {s}: петли");
-                        foreach (var shift in FrameSide.LeafShift(profile, sill, height)) Component(shift.Assembly, shift.Component, $"{t}: положение полотна");
-                        Construction(ConstructionPlan.For(profile, new FrameConstruction { SillHeight = sill }, folders, side), $"{t} · {s}: конструкция");
                     }
                 Dims(Architrave.Plan(profile, width, height), $"{t}: наличник");
                 foreach (var kit in new[] { MouldingBase.Strip, MouldingBase.Brus })
                     Dims(MouldingKit.Plan(profile, profile == 100 ? Door100.Frame(width, height) : null, true, kit), $"{t}: погонажный комплект");
                 Switches(FrameSide.Plan(profile, side), $"{t} · {s}: сторона петель");
-                Switches(FrameSide.TrimPlan(profile, side), $"{t} · {s}: лиштвы");
-                foreach (var m in FrameSide.Mates(profile, side)) Add(ContractKind.Mate, m.Assembly, "", m.Mate, null, $"{t}: сопряжения полотна");
+                // конструкция читается при загрузке типа: детали стоек, порога и полотна, высота порога (конфигурация детали
+                // порога в её подсборке), состояния узлов рамы, полотна и порога, детали петель (их цвет)
+                if (ConstructionPlan.Places(profile, side) is { } places)
+                {
+                    string reading = $"{t} · {s}: чтение конструкции";
+                    foreach (string part in places.Posts.Append(places.Sill).Append(places.LeafPart)) Add(ContractKind.PartFile, "", part, "", null, reading);
+                    Configs(FrameConstruction.SillHeights.Select(h =>
+                        new ComponentConfiguration(places.SillHeightAssembly, places.SillHeightComponent, ProfileFlanges.SillConfiguration(h))), reading);
+                    Component(places.DoorAssembly, places.FrameNode, reading);
+                    Component(places.DoorAssembly, places.LeafNode, reading);
+                    Component(places.SillAssembly, places.SillComponent, reading);
+                    foreach (string hinge in places.Hinges.Concat(places.FemaleHinges ?? [])) Component(places.HingeAssembly, hinge, reading);
+                }
                 if (FrameSide.ConfigPlan(profile, side) is { } plan)
                 {
                     Configs(plan.Configurations, $"{t} · {s}: сторона конфигурациями");
@@ -130,18 +130,12 @@ public static class ModelContract
         Switches([MouldingKit.Switch(true)], "погонажный комплект");
         Configs([MouldingKit.Configuration(MouldingBase.Strip), MouldingKit.Configuration(MouldingBase.Brus)], "погонажный комплект: основа");
 
-        foreach (var part in Enum.GetValues<ProfilePart>())
+        // полки стоек — читаются при загрузке типа (пороги приложение больше не читает)
+        foreach (var part in ProfileFlanges.Posts)
         {
             var (file, dims) = ProfileFlanges.ReadPlan(part);
-            string? configuration = ProfileFlanges.IsSill(part) ? ProfileFlanges.SillConfiguration(ProfileFlanges.SillHeightOf(part)) : null;
-            PartDims(dims.Select(d => new PartDimension(file, d, 0, configuration)), "полки профиля");
-            if (configuration is not null)
-                PartDims(new[] { ProfileFlanges.SillHeightDim, ProfileFlanges.SillRiseDim }.Select(d => new PartDimension(ProfileFlanges.SillFile, d, 0, configuration)),
-                         "порог: высота и подъём");
+            PartDims(dims.Select(d => new PartDimension(file, d, 0, null)), "полки профиля");
         }
-        foreach (var plate in PlateParts.All)
-            PartDims(plate.Dims.SelectMany(d => d.Targets).Select(x => new PartDimension(x.File, x.Dimension, 0, x.Configuration)), $"пластина {plate.Title}");
-        PartDims(HingeParts.Male.SelectMany(d => d.Targets).Select(x => new PartDimension(x.File, x.Dimension, 0, x.Configuration)), "петля «папа»");
 
         return items.Values.OrderBy(i => i.Kind).ThenBy(i => i.Assembly, StringComparer.Ordinal).ThenBy(i => i.Component, StringComparer.Ordinal)
                     .ThenBy(i => i.Name, StringComparer.Ordinal).ToList();
@@ -160,7 +154,6 @@ public static class ModelContract
         ContractKind.Dimension => "Размеры деталей в сборках",
         ContractKind.PartDimension => "Размеры деталей по файлу",
         ContractKind.Configuration => "Конфигурации",
-        ContractKind.Mate => "Сопряжения",
         ContractKind.MirrorLink => "Привязка зеркал к оригиналам",
         _ => "Файлы деталей",
     };

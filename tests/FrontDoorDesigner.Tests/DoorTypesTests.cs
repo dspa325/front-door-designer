@@ -103,7 +103,6 @@ public class DoorTypesTests
     public void Old_plans_come_from_the_table()
     {
         Assert.Equal(FrameDimensions.Plan(63, 960, 2100, 33, HingeSide.Left, 2), DoorTypes.Plan(DoorTypes.Of("2 ПК 63 мм"), In(960, 2100, 33, HingeSide.Left, 2)));
-        Assert.Equal(Door100.Plan(100, 960, 2100, Configs100), DoorTypes.Plan(DoorTypes.Of("2 ПК 100 мм"), In(960, 2100)));
     }
 
     // Ловит: поля ширины и высоты не по таблице производства (63 — расширены заказчиком 27.10.2026; 100 — 740…1115 × 1900…2200)
@@ -123,7 +122,6 @@ public class DoorTypesTests
     public void Parts_are_the_sized_parts()
     {
         var p100 = DoorTypes.Of("2 ПК 100 мм")!;
-        Assert.Equal(Door100.Parts, p100.Parts);
         Assert.Equal(DoorTypes.Sizes(p100, In(860, 2050)).Select(d => (d.Assembly, d.Component)).Distinct(), p100.Parts);
     }
 }

@@ -30,7 +30,6 @@ public class MountingSizeTests
     [Fact]
     public void Unknown_series_keeps_sizes()
     {
-        Assert.False(MountingSize.IsKnown(90));
         Assert.Equal((900.0, 2100.0), MountingSize.ToFrame(90, 900, 2100));
         Assert.Equal((900.0, 2100.0), MountingSize.FromFrame(null, 900, 2100));
     }

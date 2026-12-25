@@ -9,17 +9,9 @@ namespace FrontDoorDesigner.Rendering;
 /// <summary>Сетка одного компонента: треугольники (по три точки подряд), цвет и непрозрачность. Bare — по треугольнику:
 /// на грани в SolidWorks вид «Оцинковка» (детали рамы; у остальных — нет).</summary>
 /// Oriented — треугольники лицом наружу (по нормалям SolidWorks): рисуется без обратной стороны.
+/// Picture — картинка внешнего вида детали в модели (декор МДФ); Color у такой детали — средний цвет картинки.
 public sealed record RawMesh(string Name, IReadOnlyList<Point3D> Triangles, Color Color, double Opacity, IReadOnlyList<bool>? Bare = null,
-    bool Oriented = false)
-{
-    /// <summary>Флаги оцинковки нескольких сеток подряд (как SelectMany треугольников); ни у одной нет — null.</summary>
-    public static IReadOnlyList<bool>? BareOf(IEnumerable<RawMesh> meshes)
-    {
-        var list = meshes.ToList();
-        if (list.All(m => m.Bare is null)) return null;
-        return list.SelectMany(m => m.Bare ?? Enumerable.Repeat(false, m.Triangles.Count / 3)).ToList();
-    }
-}
+    bool Oriented = false, string? Picture = null);
 
 /// <summary>Модель, посаженная в проём: координаты сцены (м), габариты в мм.</summary>
 public sealed record FittedModel(IReadOnlyList<RawMesh> Meshes, double WidthMm, double HeightMm, double DepthMm);

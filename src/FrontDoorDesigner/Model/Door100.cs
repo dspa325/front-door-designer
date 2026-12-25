@@ -1,6 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
+﻿using System.Collections.Generic;
 using System.Text.RegularExpressions;
 
 namespace FrontDoorDesigner.Model;
@@ -19,16 +17,6 @@ public static class Door100
         HingePost = "Стійка-петльова-права-2-ПК-100-мм", LockPost = "Стійка-замкова-права-2-ПК-100-мм", Leaf = "Полотно-праве-2-ПК-100-мм",
         Outer = "573.1-Зовнішня", Inner = "573.1-Внутрішня";
 
-    private const string Bottom = "Стійка-нижня-поріг-2-ПК-100-мм.SLDASM", Overlays = "Накладки.SLDASM";
-
-    /// <summary>Детали, чьи конфигурации читаются при загрузке типа: подсборка (файл) и компонент.</summary>
-    public static IReadOnlyList<(string Assembly, string Component)> Parts { get; } = new[]
-    {
-        ("Стійка-верхня-2-ПК-100-мм.SLDASM", Top), (Bottom, Sill), (Bottom, Cover),
-        ("Стійка-петльова-2-ПК-100-мм.SLDASM", HingePost), ("Стійка-замкова-2-ПК-100-мм.SLDASM", LockPost),
-        ("Полотно-2-ПК-100-мм.SLDASM", Leaf), (Overlays, Outer), (Overlays, Inner),
-    };
-
     /// <summary>Фактическая рама по монтажному размеру: ширина 740…1000 — на 2 больше, иначе та же; высота 2050 → 2053, иначе на 2 меньше.</summary>
     public static (double WidthMm, double HeightMm) Frame(int widthMm, int heightMm) =>
         (widthMm is >= 740 and <= 1000 ? widthMm + 2 : widthMm, heightMm == 2050 ? 2053 : heightMm - 2);
@@ -46,9 +34,4 @@ public static class Door100
     /// правило во всех конфигурациях деталей (пользователь, 29.11.2026: «серия 100 должна работать по таблице. Меняется высота полотна
     /// от конфигурации»; разницы по конфигурациям, снятые с модели при 930 × 2050, были остатками прежних дверей).</summary>
     public const double RailOffset = 140;
-
-    /// <summary>Размеры двери 100 — строка «2 ПК 100 мм» общей таблицы типов (<see cref="DoorTypes"/>).</summary>
-    public static IReadOnlyList<FrameDimension> Plan(int? profileMm, int widthMm, int heightMm, IReadOnlyDictionary<string, string> configs) =>
-        profileMm != 100 ? Array.Empty<FrameDimension>()
-            : DoorTypes.Sizes(DoorTypes.OfProfile(100), new SizeInput(widthMm, heightMm, 57, HingeSide.Right, 3, configs));
 }

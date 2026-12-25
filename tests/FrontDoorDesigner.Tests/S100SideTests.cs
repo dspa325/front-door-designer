@@ -30,21 +30,6 @@ public class S100SideTests
         }, FrameSide.Plan(100, side));
     }
 
-    // Ловит: наличники у двери 100 остаются от другой стороны
-    [Theory]
-    [InlineData(HingeSide.Left, true)]
-    [InlineData(HingeSide.Right, false)]
-    public void S100_trims_follow_the_side(HingeSide side, bool left)
-    {
-        Assert.Equal(new[]
-        {
-            new ComponentSwitch(Trims, "Лиштва-суцільна-ліва", left),
-            new ComponentSwitch(Trims, "Лиштва-суцільна-права", !left),
-            new ComponentSwitch(Trims, "Лиштва-під-петлі-ліва", left),
-            new ComponentSwitch(Trims, "Лиштва-під-петлі-права", !left),
-        }, FrameSide.TrimPlan(100, side));
-    }
-
     // Ловит: правое полотно «2-ПК-100-мм-1» путается с левым «Полотно-ліве-2-ПК-100-мм-1» (имя левого начинается с имени правого)
     [Fact]
     public void Right_and_left_leaf_are_told_apart()

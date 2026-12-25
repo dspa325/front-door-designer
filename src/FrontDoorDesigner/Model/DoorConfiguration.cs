@@ -1,8 +1,5 @@
 ﻿namespace FrontDoorDesigner.Model;
 
-/// <summary>Зона покраски в шаге «Конструкция»: рама (стойки, порог) или полотно.</summary>
-public enum PowderZone { Frame, Leaf }
-
 public enum ConstructionType { Single, SideRight, SideBoth, Transom }
 
 public enum HingeSide { Left, Right }
@@ -15,8 +12,6 @@ public enum RenderMode { Realistic, Hybrid, Wireframe }
 
 /// <summary>Зона отделки в шаге «Отделка»: накладки полотна или наличник (рама и полотно красятся в «Конструкции»).</summary>
 public enum FinishZone { Overlay, Architrave }
-
-public enum FinishFilter { All, Wood, Ral }
 
 /// <summary>Ракурс камеры. HomeOutside / HomeInside — главный экран: дверь под углом 3/4 снаружи и тот же ракурс с разворотом на 180°.</summary>
 public enum ViewPreset { Front, Iso, Inside, HomeOutside, HomeInside }

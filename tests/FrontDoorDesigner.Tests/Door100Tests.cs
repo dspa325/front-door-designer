@@ -19,6 +19,10 @@ public class Door100Tests
         ["573.1-Внутрішня"] = "Default",
     };
 
+    // размеры двери 100 — строка «2 ПК 100 мм» общей таблицы типов
+    private static IReadOnlyList<FrameDimension> Plan(int widthMm, int heightMm, IReadOnlyDictionary<string, string> configs) =>
+        DoorTypes.Sizes(DoorTypes.OfProfile(100), new SizeInput(widthMm, heightMm, 57, HingeSide.Right, 3, configs));
+
     private static double V(IReadOnlyList<FrameDimension> plan, string component, string dimension) =>
         plan.Single(d => d.Component == component && d.Dimension == dimension).ValueMm;
 
@@ -38,7 +42,7 @@ public class Door100Tests
     [Fact]
     public void At_the_model_size_the_plan_matches_the_model()
     {
-        var plan = Door100.Plan(100, 860, 2050, Configs);
+        var plan = Plan(860, 2050, Configs);
 
         Assert.Equal(new[]
         {
@@ -63,7 +67,7 @@ public class Door100Tests
     [InlineData(1000, 1900, 910, 1820, 875, 1785)]
     public void Overlays_follow_the_production_table(int w, int h, double outerW, double outerH, double innerW, double innerH)
     {
-        var plan = Door100.Plan(100, w, h, Configs);
+        var plan = Plan(w, h, Configs);
 
         Assert.Equal(outerW, V(plan, "573.1-Зовнішня", "D2@Sketch 1"));
         Assert.Equal(outerH, V(plan, "573.1-Зовнішня", "D1@Sketch 1"));
@@ -81,7 +85,7 @@ public class Door100Tests
     public void Leaf_height_depends_on_the_sill(string leafConfig, double d43)
     {
         var configs = new Dictionary<string, string>(Configs) { ["Полотно-праве-2-ПК-100-мм"] = leafConfig };
-        var leaf = Door100.Plan(100, 860, 2050, configs).Single(d => d.Dimension == "D43@Основа__");
+        var leaf = Plan(860, 2050, configs).Single(d => d.Dimension == "D43@Основа__");
 
         Assert.Equal(d43, leaf.ValueMm, 3);
         Assert.Equal(FrameDimension.Shown, leaf.Configuration);
@@ -91,9 +95,9 @@ public class Door100Tests
     [Fact]
     public void Frame_parts_follow_the_door()
     {
-        var at = Door100.Plan(100, 860, 2050, Configs);
-        var wider = Door100.Plan(100, 960, 2050, Configs);
-        var taller = Door100.Plan(100, 860, 2150, Configs);
+        var at = Plan(860, 2050, Configs);
+        var wider = Plan(960, 2050, Configs);
+        var taller = Plan(860, 2150, Configs);
 
         foreach (var (c, d) in new[] { ("Стійка-верхня-2-ПК-100-мм", "D2@Базова кромка"), ("Поріг-2-ПК-100-мм", "length @Ескіз1"), ("Закривашка", "D2@Основа") })
             Assert.Equal(V(at, c, d) + 100, V(wider, c, d));
@@ -114,7 +118,7 @@ public class Door100Tests
     public void Top_and_sill_follow_the_table_in_every_configuration(string topConfig, string sillConfig)
     {
         var configs = new Dictionary<string, string>(Configs) { ["Стійка-верхня-2-ПК-100-мм"] = topConfig, ["Поріг-2-ПК-100-мм"] = sillConfig };
-        var plan = Door100.Plan(100, 930, 2050, configs);
+        var plan = Plan(930, 2050, configs);
         Assert.Equal(792, V(plan, "Стійка-верхня-2-ПК-100-мм", "D2@Базова кромка"));
         Assert.Equal(792, V(plan, "Поріг-2-ПК-100-мм", "length @Ескіз1"));
     }
@@ -123,20 +127,12 @@ public class Door100Tests
     [Fact]
     public void At_930_the_plan_matches_the_model()
     {
-        var plan = Door100.Plan(100, 930, 2050, Configs);
+        var plan = Plan(930, 2050, Configs);
         Assert.Equal(570, V(plan, "Закривашка", "D2@Основа"));
         Assert.Equal(2053, V(plan, "Стійка-петльова-права-2-ПК-100-мм", "D2@Базова кромка"));
         Assert.Equal(839.5, V(plan, "Полотно-праве-2-ПК-100-мм", "D38@Основа__"));
         Assert.Equal(840, V(plan, "573.1-Зовнішня", "D2@Sketch 1"));
         Assert.Equal(805, V(plan, "573.1-Внутрішня", "D1@Sketch1"));
-    }
-
-    // Ловит: план двери 100 пишется не в двери 100
-    [Fact]
-    public void Other_series_are_skipped()
-    {
-        Assert.Empty(Door100.Plan(63, 860, 2050, Configs));
-        Assert.Empty(Door100.Plan(null, 860, 2050, Configs));
     }
 
     // Ловит: погонажный комплект считается не от той же рамы, что пишется в модель

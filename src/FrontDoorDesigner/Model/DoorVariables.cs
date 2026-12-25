@@ -14,6 +14,10 @@ public sealed record DoorVariables(double WidthMm, double HeightMm, int? SeriesM
 {
     public const string FileName = "Двері.txt", Width = "Ширина", Height = "Висота", Series = "Серія";
 
+    /// <summary>Эскиз с управляющими размерами двери в деталях модели (23.12.2026): размеры «Ширина» и «Висота» этого эскиза
+    /// приложение пишет через API, переменные детали равны им («"Ширина"= "Ширина@Керування розмірами"»). Файл для этого не нужен.</summary>
+    public const string Sketch = "Керування розмірами";
+
     private static string Number(double value) => Math.Round(value, 3).ToString("0.###", CultureInfo.InvariantCulture);
 
     /// <summary>Текст файла — как его читает SolidWorks: по переменной в строке, <c>"Имя"= число</c>. Кодировка — UTF-8 с BOM.</summary>

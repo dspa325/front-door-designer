@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace FrontDoorDesigner.Model;
 
-/// <summary>Деталь профиля рамы, размеры которой правятся в «профиле крупно»: три стойки и три порога. У каждой — свои
+/// <summary>Деталь профиля рамы со своими размерами полок: три стойки и три порога. У каждой — свои
 /// значения (пользователь: «общие — только цвет, толщина металла и краска; всё остальное у каждой стойки и порога своё»).</summary>
 public enum ProfilePart { HingePost, TopPost, LockPost, Sill43, Sill33, Sill23 }
 
@@ -28,7 +28,7 @@ public sealed record FlangeOffsets
 
 public enum FlangeRole { None, PostLip, PostWeb, PostStep, PostWidth, FrameDepth, PostHem, PostBack, PostTail, SillLip, SillRise, SillStep, SillLedge, SillHeight, SillFoot }
 
-/// <summary>Какая полка среза (порядок <c>ProfileSlice.Flanges</c>) — какой размер SolidWorks и какой детали. Откалибровано
+/// <summary>Какая полка профиля — какой размер SolidWorks и какой детали. Откалибровано
 /// на модели S63: размер +3 мм — полка +3 мм; полки сопоставлены по положению.</summary>
 public static class ProfileFlanges
 {
@@ -51,36 +51,14 @@ public static class ProfileFlanges
         _ => throw new ArgumentOutOfRangeException(nameof(part), part, "Не порог."),
     };
 
-    public static ProfilePart SillPart(int height) => height switch
-    {
-        43 => ProfilePart.Sill43, 33 => ProfilePart.Sill33, 23 => ProfilePart.Sill23,
-        _ => throw new ArgumentOutOfRangeException(nameof(height), height, "Порог бывает 43, 33 или 23 мм."),
-    };
-
-    /// <summary>Файл детали профиля (стойка — правая: левая — её зеркало; пороги — одна деталь, высота — конфигурация).</summary>
-    public static string FileOf(ProfilePart part) => part switch
-    {
-        ProfilePart.HingePost => Hinge, ProfilePart.TopPost => Top, ProfilePart.LockPost => Lock, _ => Sill,
-    };
-
     /// <summary>Конфигурация детали порога этой высоты: размеры порога — свои в каждой.</summary>
     public static string SillConfiguration(int height) => $"поріг [{height} мм]";   // имена пользователя, 24.11.2026 (были «Поріг NN мм»)
-
-    /// <summary>Роль полки по её номеру в срезе; другое число полок (не та модель) — ничего не правится.</summary>
-    public static FlangeRole Role(bool sill, int index, int count)
-    {
-        var roles = sill ? SillRoles : PostRoles;
-        return count == roles.Length && index >= 0 && index < roles.Length ? roles[index] : FlangeRole.None;
-    }
 
     // где размер полки: деталь, размер и исходное значение (у кромок глубины и ширины верхней — с компенсацией листа)
     // Shift — на сколько полка на детали длиннее своего размера SolidWorks (размер эскиза меряется не по краю полки): в поле —
     // настоящая длина полки, как её меряет «Измерить» в SolidWorks; в модель пишется размер (поле − Shift). SheetShift — полка
     // длиннее размера ещё и на толщину листа (стенка верхней стойки)
-    private sealed record Place(string File, string Dimension, Func<FrameConstruction, double> Base, bool Always = false, double Shift = 0, bool SheetShift = false)
-    {
-        public double ShiftOf(FrameConstruction c) => Shift + (SheetShift ? c.PostSheetMm : 0);
-    }
+    private sealed record Place(string File, string Dimension, Func<FrameConstruction, double> Base, bool Always = false, double Shift = 0, bool SheetShift = false);
 
     // Стойки строят глубину цепочкой кромок, и лист растёт наружу: габарит держит длина кромки base + k·(t − 1), где base —
     // длина при листе 1 мм. У верхней стойки растёт ещё и ширина профиля 78 (на t − 1).
@@ -168,81 +146,8 @@ public static class ProfileFlanges
         _ => o,
     };
 
-    /// <summary>Полка правится: у неё есть размер в этой детали (у верхней стойки нет кромки ширины).</summary>
-    public static bool Editable(ProfilePart part, int index, int count)
-    {
-        var role = Role(IsSill(part), index, count);
-        return role is FlangeRole.SillHeight or FlangeRole.SillRise ? IsSill(part) : PlaceOf(part, role) is not null;
-    }
-
-    /// <summary>Что в поле полки: готовый размер с краской — размер SolidWorks этой детали по металлу (исходный плюс её правка),
-    /// плюс краска на тех концах полки, где она смотрит наружу от размера (<see cref="PaintEnds"/>). Не длина полки по
-    /// картинке — у порога 43 по картинке 28,5 / 13,3 / 6,8, а в модели 31 / 12 / 8. Полка без размера — null.</summary>
-    public static double? Shown(FrameConstruction c, ProfilePart part, int index, int count)
-    {
-        var role = Role(IsSill(part), index, count);
-        double paint = PaintEnds(IsSill(part), role) * PaintOf(c, part);
-        double? mm = role switch
-        {
-            FlangeRole.SillHeight when IsSill(part) => SillHeightShown(c, SillHeightOf(part)),
-            FlangeRole.SillRise when IsSill(part) => RiseBase(SillHeightOf(part)) + c.Sill(SillHeightOf(part)).RiseTweakMm - c.SillGapShiftMm(SillHeightOf(part)) + paint,
-            _ => PlaceOf(part, role) is { } p ? p.Base(c) + (Offset(c.Offsets(part), role) ?? 0) + p.ShiftOf(c) + paint : null,
-        };
-        return mm is { } v ? Math.Round(v, 2) : null;
-    }
-
-    /// <summary>Сколько раз краска входит в готовый размер полки: конец, где краска смотрит наружу от размера, +1; внутрь — −1;
-    /// свободный край (торец листа) — 0. Проверено пользователем (10.11.2026) по срезам стоек и порога: у стоек концевая и
-    /// хвост — 1, стенка и задняя — 2, ступенька, ширина, глубина и подгиб — 0 (концы гасят друг друга, как ступенька 12×12);
-    /// у порога концевая и носок — 1, подъём, глубина и высота — 2, ступенька и полка — 0.</summary>
-    public static int PaintEnds(bool sill, FlangeRole role) => role switch
-    {
-        FlangeRole.PostLip or FlangeRole.PostTail or FlangeRole.SillLip or FlangeRole.SillFoot => 1,
-        FlangeRole.PostWeb or FlangeRole.PostBack or FlangeRole.SillRise or FlangeRole.SillHeight => 2,
-        FlangeRole.FrameDepth => sill ? 2 : 0,   // у стоек глубину гасят ступенька и загиб подгиба
-        _ => 0,
-    };
-
-    // краска детали (нержавеющий порог не красится)
-    private static double PaintOf(FrameConstruction c, ProfilePart part) =>
-        IsSill(part) ? c.SillPaintMm(SillHeightOf(part)) : c.PostPaintMm;
-
-    /// <summary>Полка на экране была shownMm, введено wantedMm: смещение размера этой детали меняется на разницу (в поле —
-    /// размер SolidWorks, правка теми же миллиметрами). Другие детали не меняются. Полка без размера — конструкция та же.</summary>
-    public static FrameConstruction Edit(FrameConstruction c, ProfilePart part, int index, int count, double shownMm, double wantedMm)
-    {
-        var role = Role(IsSill(part), index, count);
-        double delta = wantedMm - shownMm;
-        if (role is FlangeRole.SillHeight or FlangeRole.SillRise)
-        {
-            if (!IsSill(part)) return c;
-            int h = SillHeightOf(part);
-            var s = c.Sill(h);
-            // высота — введена готовая, с краской (<see cref="SillHeightShown"/>): от неё, а не от картинки
-            return role == FlangeRole.SillHeight
-                ? c.WithSill(h, s with { HeightTweakMm = Math.Round(wantedMm - 2 * c.SillPaintMm(h) - h, 3) })
-                : c.WithSill(h, s with { RiseTweakMm = Math.Round(s.RiseTweakMm + delta, 3) });
-        }
-        if (PlaceOf(part, role) is null) return c;
-        var o = c.Offsets(part);
-        return c.WithOffsets(part, WithOffset(o, role, Math.Round((Offset(o, role) ?? 0) + delta, 3)));
-    }
-
-    /// <summary>Полка становится ровно wantedMm: правка считается от нынешнего значения настроек (<see cref="Shown"/>), а не
-    /// от числа в поле — оно могло устареть, и разница уводила размер мимо введённого или возвращала прежний.</summary>
-    public static FrameConstruction EditTo(FrameConstruction c, ProfilePart part, int index, int count, double staleShownMm, double wantedMm) =>
-        Edit(c, part, index, count, Shown(c, part, index, count) ?? staleShownMm, wantedMm);
-
-    /// <summary>Высота порога в поле профиля: готовая — размер высоты в SolidWorks (по металлу) плюс краска сверху и снизу
-    /// (нержавейка не красится).</summary>
-    public static double SillHeightShown(FrameConstruction c, int height) => Math.Round(height + c.Sill(height).HeightTweakMm + 2 * c.SillPaintMm(height), 2);
-
-    /// <summary>Высота выбранного порога в поле профиля.</summary>
-    public static double SillHeightShown(FrameConstruction c) => SillHeightShown(c, c.SillHeight);
-
-
-    /// <summary>Записать в модель: размеры полок всех стоек и порогов. Кромки глубины и ширины стоек (и стенка верхней) — всегда:
-    /// они держат габарит при толщине листа; остальные — только прочитанные или правленные. Размеры порога — в конфигурации
+    /// <summary>Размеры полок всех стоек и порогов, как они стоят в модели по настройкам. Кромки глубины и ширины стоек (и стенка
+    /// верхней) — всегда: они держат габарит при толщине листа; остальные — только прочитанные. Размеры порога — в конфигурации
     /// своей высоты.</summary>
     public static IEnumerable<PartDimension> Dimensions(FrameConstruction c)
     {
@@ -272,17 +177,7 @@ public static class ProfileFlanges
     /// <summary>Подъём порога без правки — у каждой высоты свой: высота − 12 (43 → 31, 33 → 21, 23 → 11).</summary>
     public static double RiseBase(int sillHeight) => sillHeight - 12;
 
-    /// <summary>Правка подъёма порога по прочитанному в его конфигурации; 6 мм и больше — не правка: пороги отличаются на 10,
-    /// это подъём соседнего порога (прочитан не из той конфигурации) или испорченная модель. shiftMm — сдвиг ступеньки под
-    /// зазор полотна (подъём в модели на столько короче — это не правка).</summary>
-    public static double RiseTweak(int sillHeight, double readMm, double shiftMm = 0)
-    {
-        double tweak = Math.Round(readMm + shiftMm - RiseBase(sillHeight), 3);
-        return double.IsNaN(tweak) || Math.Abs(tweak) >= 6 ? 0 : tweak;
-    }
-
-    /// <summary>Деталь порога и размеры высоты и подъёма — они свои в каждой конфигурации (читать в конфигурации порога).</summary>
-    public const string SillFile = Sill;
+    /// <summary>Размеры высоты и подъёма порога — они свои в каждой конфигурации.</summary>
     public const string SillHeightDim = "D1@Профіль основи", SillRiseDim = "D7@Підйом";
 
     /// <summary>Чтение при загрузке: файл детали и её размеры полок (порядок — как у <see cref="FromModel"/>).</summary>
@@ -309,7 +204,4 @@ public static class ProfileFlanges
         }
         return o;
     }
-
-    /// <summary>Все размеры детали прочитались — её правки известны, полки можно править.</summary>
-    public static bool Known(IReadOnlyList<double> read) => read.Count > 0 && read.All(v => !double.IsNaN(v));
 }

@@ -52,56 +52,6 @@ public class HomeScreenTests
         Assert.Equal(300 + k, r.Bottom, 6);
     }
 
-    // Ловит: повторный щелчок по домику не разворачивает дверь — «Снаружи» и «Внутри» должны сменять друг друга
-    [Theory]
-    [InlineData(ViewPreset.HomeOutside, ViewPreset.HomeInside)]
-    [InlineData(ViewPreset.HomeInside, ViewPreset.HomeOutside)]
-    public void House_click_turns_to_other_side(ViewPreset from, ViewPreset to)
-    {
-        Assert.Equal(to, MainViewModel.OtherSide(from));
-    }
-
-    // Ловит: подпись выбранных цветов стойки — одной строкой под рядом («RAL 7016 · поріг — Нержавійка»); пользователь: «чтобы
-    // писало под выбранным цветом», как на картинке — у каждого выбранного кружка своя: под RAL — «RAL 7016», под нержавейкой —
-    // «поріг — Нержавійка»
-    [Fact]
-    public void Each_picked_frame_swatch_has_its_own_caption()
-    {
-        var swatches = MainViewModel.FrameSwatchesOf(Model.PowderColors.All.Select(c => new PowderSwatch(c)).ToList());
-        var sill = Localization.Strings.Instance["sec.sill"].ToLower(Localization.Strings.Instance.Culture);
-        Assert.Equal("RAL " + swatches[0].Code, swatches[0].PickedCaption);
-        Assert.Equal($"{sill} — {Localization.Strings.Instance["stainless"]}", swatches[^1].PickedCaption);
-    }
-
-    // Ловит: в списке цветов стойки выбирается только один цвет (пользователь: «можно выбрать два цвета; если выбрана
-    // нержавейка — это только для порога, и можно выбрать ещё для стоек»): нержавейка — последняя, отмечается вместе с RAL
-    // стоек и снимается повторным щелчком; RAL — заменяет прежний RAL стоек, нержавейку не трогает
-    [Fact]
-    public void Stainless_sill_and_post_color_are_picked_together()
-    {
-        var swatches = MainViewModel.FrameSwatchesOf(Model.PowderColors.All.Select(c => new PowderSwatch(c)).ToList());
-        Assert.True(swatches[^1].IsStainless);
-        Assert.Equal(Model.PowderColors.All.Count + 1, swatches.Count);
-
-        var c = new Model.FrameConstruction { FrameColor = "8017", SillMaterial = Model.SillMaterial.Paint };
-        var ral8017 = swatches.Single(s => s.Code == "8017");
-        Assert.Equal([ral8017], MainViewModel.SelectedSwatches(c, swatches));
-
-        var stainless = MainViewModel.PickSwatch(c, swatches[^1]);
-        Assert.Equal(Model.SillMaterial.Stainless, stainless.SillMaterial);
-        Assert.Equal("8017", stainless.FrameColor);
-        Assert.Equal([ral8017, swatches[^1]], MainViewModel.SelectedSwatches(stainless, swatches));
-
-        var other = MainViewModel.PickSwatch(stainless, swatches[0]);                 // другой RAL стоек — нержавейка остаётся
-        Assert.Equal(swatches[0].Code, other.FrameColor);
-        Assert.Equal(Model.SillMaterial.Stainless, other.SillMaterial);
-
-        var off = MainViewModel.PickSwatch(other, swatches[^1]);                       // повторный щелчок — порог снова крашеный
-        Assert.Equal(Model.SillMaterial.Paint, off.SillMaterial);
-        Assert.Equal(swatches[0].Code, off.FrameColor);
-        Assert.Equal(off, MainViewModel.PickSwatch(off, swatches[0]));                 // щелчок по выбранному RAL — ничего
-    }
-
     // Ловит: при запуске приложение переключает SolidWorks на «2 ПК 63 мм», хотя там включён другой тип — начинать с активного;
     // активного нет среди показанных типов — «2 ПК 63 мм», нет и его — первый
     [Theory]
@@ -120,26 +70,6 @@ public class HomeScreenTests
     {
         Assert.Equal("2 ПК 100 мм", MainViewModel.StartTypeName(new[] { "2 ПК 100 мм" }, "3 ПК 120 мм"));
         Assert.Null(MainViewModel.StartTypeName(Array.Empty<string>(), null));
-    }
-
-    // Ловит: «Обновить» перечитывает не тот тип — нужен тот, что сейчас в сцене (активный), а не просто выбранный в списке
-    [Fact]
-    public void Refresh_reloads_type_in_scene()
-    {
-        var a = new SwTypeItem("2 ПК 63 мм");
-        var b = new SwTypeItem("3 ПК 63 мм") { IsActive = true };
-
-        Assert.Same(b, MainViewModel.RefreshTarget(new[] { a, b }, selected: a));
-    }
-
-    // Ловит: до первой загрузки активного типа нет — «Обновить» ничего не делает, хотя тип выбран
-    [Fact]
-    public void Refresh_without_active_type_takes_selected()
-    {
-        var a = new SwTypeItem("2 ПК 63 мм");
-
-        Assert.Same(a, MainViewModel.RefreshTarget(new[] { a }, selected: a));
-        Assert.Null(MainViewModel.RefreshTarget(Array.Empty<SwTypeItem>(), selected: null));
     }
 
     // Ловит: кнопка «180°» крутит открытую дверь — сначала полотно закрывается, потом разворот, потом снова открывается
@@ -162,16 +92,6 @@ public class HomeScreenTests
         Assert.Null(reopenAt);
     }
 
-    // Ловит: по щелчку дверь уезжает не к левому краю — левый край двери должен встать на отступ от края окна
-    [Theory]
-    [InlineData(500, 0, 40, 460)]
-    [InlineData(40, 460, 40, 460)]
-    [InlineData(300, 100, 40, 360)]
-    public void Dock_shift_puts_door_at_left_margin(double doorLeft, double shift, double margin, double expected)
-    {
-        Assert.Equal(expected, ViewAngles.DockShift(doorLeft, shift, margin), 6);
-    }
-
     // Ловит: «+» / «−» меняют размер двери, а на экране она не меняется (кадр подстраивается под дверь) или низ уезжает —
     // камера главного экрана не зависит от размера двери: дверь больше — на экране выше и шире, низ на месте
     [Fact]
@@ -183,33 +103,6 @@ public class HomeScreenTests
 
         Assert.Equal(normal.Bottom, bigger.Bottom, 6);
         Assert.True(bigger.Height > normal.Height && bigger.Width > normal.Width);
-    }
-
-    // Ловит: значок «левое / правое» под «180°» не меняет сторону петель или оставляет ту же
-    [Theory]
-    [InlineData(HingeSide.Left, HingeSide.Right)]
-    [InlineData(HingeSide.Right, HingeSide.Left)]
-    public void Hinge_icon_switches_side(HingeSide from, HingeSide to)
-    {
-        Assert.Equal(to, MainViewModel.OtherHinge(from));
-    }
-
-    // Ловит: значок «направление открывания» не переключает внутрь ↔ наружу
-    [Theory]
-    [InlineData(SwingDirection.Inward, SwingDirection.Outward)]
-    [InlineData(SwingDirection.Outward, SwingDirection.Inward)]
-    public void Swing_icon_switches_direction(SwingDirection from, SwingDirection to)
-    {
-        Assert.Equal(to, MainViewModel.OtherSwing(from));
-    }
-
-    // Ловит: у левого края дверь крупнее, но встаёт не на отступ — сдвиг считали по нынешней ширине, а не по будущей
-    [Theory]
-    [InlineData(400, 200, 0, 128, 1.0, 272)]     // центр 500, левый край 400 → на 128: сдвиг 272
-    [InlineData(400, 200, 0, 128, 1.25, 247)]    // дверь станет 250 шириной: центр — на 128 + 125 = 253, сдвиг 500 − 253
-    public void Dock_shift_accounts_for_door_growth(double left, double width, double shift, double margin, double growth, double expected)
-    {
-        Assert.Equal(expected, ViewAngles.DockShift(left, width, shift, margin, growth), 6);
     }
 
     // Ловит: прежние ракурсы конфигуратора сломались при добавлении новых

@@ -38,37 +38,6 @@ public class MouldingKitTests
     public void Other_configurations_are_not_a_base(string? configuration) =>
         Assert.Null(MouldingKit.BaseOf(configuration));
 
-    // Ловит: выключенному комплекту пишется конфигурация (SolidWorks не меняет конфигурацию погашенного компонента)
-    [Fact]
-    public void Off_kit_gets_no_configuration()
-    {
-        Assert.Empty(MouldingKit.Configurations(on: false, MouldingBase.Brus));
-        Assert.Equal(new[] { MouldingKit.Configuration(MouldingBase.Brus) }, MouldingKit.Configurations(on: true, MouldingBase.Brus));
-    }
-
-    // Ловит: картинка карточки берётся не с той детали (вертикальная левая — как стойка)
-    [Fact]
-    public void Card_pictures_are_the_left_vertical_parts()
-    {
-        Assert.Equal(("Монтажна-П-подібна-планка.SLDASM", "Монтажна-П-подібна-планка-ліва"), MouldingKit.PicturePart(MouldingBase.Strip));
-        Assert.Equal(("Стартовий-брус.SLDASM", "Стартовий-брус-вертикальний-лівий"), MouldingKit.PicturePart(MouldingBase.Brus));
-    }
-
-    // Ловит: запись в SolidWorks не идёт, когда комплект включили / выключили или сменили основу; или идёт без изменений
-    [Theory]
-    [InlineData(true, MouldingBase.Strip, true, MouldingBase.Strip, false)]
-    [InlineData(true, MouldingBase.Strip, false, MouldingBase.Strip, true)]
-    [InlineData(false, MouldingBase.Strip, true, MouldingBase.Strip, true)]
-    [InlineData(true, MouldingBase.Strip, true, MouldingBase.Brus, true)]
-    [InlineData(false, MouldingBase.Strip, false, MouldingBase.Brus, false)]   // выключен — основа запомнится, пишется при включении
-    public void Kit_differs_from_the_model(bool shownOn, MouldingBase shownBase, bool on, MouldingBase b, bool differs) =>
-        Assert.Equal(differs, MouldingKit.Differs((shownOn, shownBase), on, b));
-
-    // Ловит: комплекта нет в сборке (тип без него) — приложение всё равно пытается писать
-    [Fact]
-    public void Missing_kit_never_differs() =>
-        Assert.False(MouldingKit.Differs(null, true, MouldingBase.Brus));
-
     // ----- длины по размеру двери (пользователь, 23.11.2026: «научи» подгонять комплект; формулы сняты с модели двери 100 860 × 2050,
     // рама по задним граням стоек 862 × 2053, проверены по зазорам в модели) -----
 

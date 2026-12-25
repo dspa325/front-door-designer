@@ -24,14 +24,12 @@ public class ModelContractTests
                 Assert.True(Has(ContractKind.Dimension, size.Assembly, size.Component, size.Dimension), $"{type.Configuration}: {size.Component} · {size.Dimension}");
     }
 
-    // Ловит: собрана только одна сторона — детали и сопряжения другой стороны не сверяются
+    // Ловит: собрана только одна сторона — детали другой стороны не сверяются
     [Fact]
     public void Both_hinge_sides_are_covered()
     {
         Assert.True(Has(ContractKind.Component, "Стійка-петльова-2-ПК-63-мм.SLDASM", "Стійка-петльова-ліва-2-ПК-63-мм", ""));
         Assert.True(Has(ContractKind.Component, "Стійка-петльова-2-ПК-63-мм.SLDASM", "Стійка-петльова-права-2-ПК-63-мм", ""));
-        Assert.True(Has(ContractKind.Mate, "2-ПК-63-мм.SLDASM", "", "Збіг1"));
-        Assert.True(Has(ContractKind.Mate, "2-ПК-63-мм.SLDASM", "", "Ліва · Збіг1"));
     }
 
     // Ловит: проверен только один порог — конфигурации двух других не сверяются

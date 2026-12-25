@@ -63,21 +63,6 @@ public class HingeCountTests
         Assert.Equal(expected, ComponentSwitch.IsInstanceOf(componentName, "Петля-папа-2"));
     }
 
-    // Ловит: в 3D-сцене при двух петлях остаётся средняя (или пропадает верхняя/нижняя, или стойка)
-    [Theory]
-    [InlineData("Блок-петлів-права-папа-1/Петля-папа-2/Палець-1", true)]
-    [InlineData("Блок-петлів-ліва-папа-1/Петля-папа-ліва-2/Петля-ліва-1", true)]
-    [InlineData("Блок-петлів-ліва-мама-1/Петля-мама-ліва-2/Платик-лівий-1", true)]
-    [InlineData("Блок-петлів-ліва-папа-1/Петля-папа-ліва-1/Петля-ліва-1", false)]
-    [InlineData("Блок-петлів-права-мама-1/Петля-мама-2/Платик-1", true)]
-    [InlineData("Блок-петлів-права-папа-1/Петля-папа-1/Палець-1", false)]
-    [InlineData("Блок-петлів-права-мама-1/Петля-мама-3/Петля-права-мама-1", false)]
-    [InlineData("2-ПК-63-мм-1/Рама-2-ПК-63-мм-1/Стійка-петльова-2-ПК-63-мм-1/Стійка-петльова-права-2-ПК-63-мм-1", false)]
-    public void Middle_hinge_meshes_are_recognised(string meshName, bool expected)
-    {
-        Assert.Equal(expected, FrameHinges.IsMiddleHingePart(meshName));
-    }
-
     // Ловит: новая конфигурация двери без петель (по умолчанию — три, как у входной двери)
     [Fact]
     public void Default_door_has_three_hinges()

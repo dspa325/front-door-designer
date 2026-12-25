@@ -10,7 +10,7 @@ namespace FrontDoorDesigner.Services;
 
 public sealed partial class SolidWorksService
 {
-    /// <summary>Сверка имён: есть ли в модели компоненты, размеры, конфигурации и сопряжения, которые ждёт код
+    /// <summary>Сверка имён: есть ли в модели компоненты, размеры и конфигурации, которые ждёт код
     /// (<see cref="ModelContract.Collect"/>). Только чтение: ничего не пишется, не перестраивается и не сохраняется.
     /// Документы, которых нет в памяти (погашенная сторона, другая серия), открываются без окна только для чтения и
     /// закрываются здесь же. Компонент ищется так же, как при записи: по имени без номера экземпляра, иначе по файлу.
@@ -209,10 +209,6 @@ public sealed partial class SolidWorksService
                         if (Find(item, out why) is not { } cc) reason = why;
                         else if (DocOf(cc) is not { } target) reason = "документ компонента не найден";
                         else if (!((object)target.GetConfigurationNames() as string[] ?? Array.Empty<string>()).Contains(item.Name)) reason = "такой конфигурации у компонента нет";
-                        break;
-                    case ContractKind.Mate:
-                        if (Doc(item.Assembly) is not { } mateDoc) reason = "сборка не найдена ни в памяти, ни в папке проекта";
-                        else if ((object)((AssemblyDoc)mateDoc).FeatureByName(item.Name) is not Feature) reason = "сопряжения с таким именем нет";
                         break;
                     case ContractKind.PartFile:
                         if (!files.ContainsKey(item.Component) && !loaded.Keys.Any(p => PartName.Same(System.IO.Path.GetFileName(p), item.Component)))

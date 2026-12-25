@@ -82,15 +82,29 @@ public sealed class DoorOverlay : FrameworkElement
         // рёбра детали видны только с её стороны двери: снаружи — наружные (лиштва, наружная накладка), изнутри — внутренние
         var segments = new List<(Point3D, Point3D)>();
         bool fromOutside = camera.Z > scene.MiddleZ;
+        // линии рамы за полотном не видны: глаз и точка — в осях полотна (оно может быть открыто), полотно — коробка
+        var intoLeaf = scene.LeafSlab.IsEmpty ? null : scene.LeafTransform is { } turned ? turned.Inverse : Transform3D.Identity;
+        Point3D eyeInLeaf = intoLeaf?.Transform(camera) ?? camera;
         foreach (var (e, outside) in scene.Seams)
-            if (outside == fromOutside && e.FacesCamera(camera)) segments.Add((e.A, e.B));
+            if (outside == fromOutside && e.FacesCamera(camera) &&
+                (intoLeaf is null || !SeamEdges.Blocked(eyeInLeaf, intoLeaf.Transform(SeamEdges.Middle(e)), scene.LeafSlab)))
+                segments.Add((e.A, e.B));
         if (scene.LeafTransform is { } leaf && leaf.Inverse is { } back)
         {
             // для полотна сторона — в его собственных осях: камеру переводим «в полотно», рёбра — из полотна в сцену
             var cameraInLeaf = back.Transform(camera);
             bool leafFromOutside = cameraInLeaf.Z > scene.MiddleZ;
             foreach (var (e, outside) in scene.LeafSeams)
-                if (outside == leafFromOutside && e.FacesCamera(cameraInLeaf)) segments.Add((leaf.Transform(e.A), leaf.Transform(e.B)));
+            {
+                if (outside != leafFromOutside || !e.FacesCamera(cameraInLeaf)) continue;
+                Point3D a = leaf.Transform(e.A), b = leaf.Transform(e.B);
+                // линии полотна за стойками, порогом и лиштвой не видны (полотно открыто и стоит за рамой)
+                var middle = new Point3D((a.X + b.X) / 2, (a.Y + b.Y) / 2, (a.Z + b.Z) / 2);
+                bool hidden = false;
+                foreach (var block in scene.FrameBlocks)
+                    if (SeamEdges.Blocked(camera, middle, block, 0.002)) { hidden = true; break; }
+                if (!hidden) segments.Add((a, b));
+            }
         }
         DrawSegments(dc, MakePen(Color.FromRgb(0x10, 0x12, 0x16), 0.45, 0.8), project, segments);
     }

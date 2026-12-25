@@ -89,11 +89,13 @@ public static class DoorSceneBuilder
 
         var root = scene.Model;
         // Ключевой свет сверху слева — и снаружи, и изнутри (для смотрящего), плюс холодная заливка
-        root.Children.Add(new AmbientLight(Color.FromRgb(82, 82, 80)));
-        root.Children.Add(new DirectionalLight(Color.FromRgb(222, 214, 200), new Vector3D(0.4, -0.6, -1)));
-        root.Children.Add(new DirectionalLight(Color.FromRgb(206, 199, 186), new Vector3D(-0.4, -0.6, 1)));
-        root.Children.Add(new DirectionalLight(Color.FromRgb(58, 64, 72), new Vector3D(-0.6, -0.3, -0.45)));
-        root.Children.Add(new DirectionalLight(Color.FromRgb(54, 57, 62), new Vector3D(0.6, -0.3, 0.45)));
+        // сила света подобрана так, что лицевая грань получает ≈ 100 % своего цвета (рассеянный 72 + ключевой 195·0,81 + заливка
+        // 51·0,56 ≈ 258 из 255): цвет детали на экране — как задан в модели. До 24.12.2026 было ×1,15 — светлое выбеливалось.
+        root.Children.Add(new AmbientLight(Color.FromRgb(72, 72, 70)));
+        root.Children.Add(new DirectionalLight(Color.FromRgb(195, 188, 176), new Vector3D(0.4, -0.6, -1)));
+        root.Children.Add(new DirectionalLight(Color.FromRgb(181, 175, 164), new Vector3D(-0.4, -0.6, 1)));
+        root.Children.Add(new DirectionalLight(Color.FromRgb(51, 56, 63), new Vector3D(-0.6, -0.3, -0.45)));
+        root.Children.Add(new DirectionalLight(Color.FromRgb(48, 50, 55), new Vector3D(0.6, -0.3, 0.45)));
 
         var reflection = new Model3DGroup();
         var skip = new HashSet<Model3D>();
@@ -119,13 +121,15 @@ public static class DoorSceneBuilder
         if (external is not null)
         {
             var architraveFinish = Catalog.FindFinish(cfg.ArchitraveFinishId);
-            AddExternalModel(scene, external, externalName ?? "SolidWorks", name => MdfLook.ZoneOf(name) switch
-            {
-                FinishZone.Overlay => leafFinish,
-                FinishZone.Architrave => architraveFinish,
-                _ => null,
-            });
+            var stageClock = System.Diagnostics.Stopwatch.StartNew();
+            // МДФ — как в модели: у детали с картинкой внешнего вида (плёнка) — эта картинка; без картинки (тон) — цвет модели
+            var decor = new Dictionary<string, Finish>(StringComparer.Ordinal);
+            foreach (var m in external.Meshes)
+                if (m.Picture is { } picture && MdfLook.ZoneOf(m.Name) is not null) decor[m.Name] = ModelDecor.FinishOf(picture);
+            AddExternalModel(scene, external, externalName ?? "SolidWorks", name => decor.TryGetValue(name, out var finish) ? finish : null);
+            long modelMs = stageClock.ElapsedMilliseconds;
             if (showroom) AddShowroom(scene, reflection, skip, x0, x1, depth, null, cfg.Hinge == HingeSide.Left, cfg.Swing != SwingDirection.Inward);
+            if (stageClock.ElapsedMilliseconds > 300) Services.Journal.Append("Info", $"Сцена по этапам: модель {modelMs} мс, шоурум {stageClock.ElapsedMilliseconds - modelMs} мс");
             if (sceneMode)
             {
                 foreach (var g in root.Children.OfType<GeometryModel3D>().Where(g => !skip.Contains(g)).ToList())
@@ -247,18 +251,63 @@ public static class DoorSceneBuilder
 
     // ---------- шоурум (главный экран в стиле Tesla) ----------
 
+    /// <summary>Линии стыков режутся на отрезки не длиннее этого, м: заслонение считается по каждому отрезку.</summary>
+    private const double SeamPiece = 0.04;
+
     /// <summary>Цвет пола шоурума — тот же, что у фона главного экрана внизу: пол без шва переходит в фон.</summary>
     public static readonly Color ShowroomFloor = Color.FromRgb(0xDC, 0xDC, 0xDC);
 
     /// <summary>Сетка остаётся на раме, когда полотно открывается (даже если лежит в границах полотна): стойки, порог,
     /// закривашка, лиштва, петли и заглушки стоек (компоненты папки «Заглушки» стоят в стенке стойки у кромки полотна),
-    /// ванночки и эксцентрик замковой стойки, монтажная П-образная планка (добор, не часть рамы, но с полотном не открывается).</summary>
+    /// ванночки и эксцентрик замковой стойки, монтажная П-образная планка (добор, не часть рамы, но с полотном не открывается;
+    /// «Планка замка» и «Прижимна-планка» — детали полотна).</summary>
     public static bool StaysOnFrame(string meshName) =>
+        !InLeafAssembly(meshName) && StaysOnFrameByName(meshName);
+
+    /// <summary>Деталь подсборки полотна (путь компонента идёт через «Полотно-…»): открывается с полотном, как бы она ни называлась.
+    /// 23.12.2026: «Прижимна-планка» и «Лижа-петльова» внутри полотна попадали под правила рамы («планк», «петл») и оставались на месте.</summary>
+    public static bool InLeafAssembly(string meshName) => PathGoesThrough(meshName, "Полотно");
+
+    /// <summary>Деталь подсборки рамы (путь компонента идёт через «Рама-…»).</summary>
+    public static bool InFrameAssembly(string meshName) => PathGoesThrough(meshName, "Рама");
+
+    private static bool PathGoesThrough(string meshName, string assembly)
+    {
+        var path = meshName.Split('/');
+        for (int i = 0; i < path.Length - 1; i++)
+            if (path[i].StartsWith(assembly, StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
+    }
+
+    /// <summary>Деталь петли: путь компонента идёт через блок петель («Блок-петлів-…») или петлю («Петля-…»). Не всё, где в имени
+    /// есть «петл»: «Стійка-петльова», «Лижа-петльова», «Лиштва-під-петлі» сдвигали ось поворота полотна (23.12.2026).</summary>
+    public static bool IsHinge(string meshName) =>
+        meshName.Split('/').Any(part => part.StartsWith("Блок-петл", StringComparison.OrdinalIgnoreCase) ||
+                                        part.StartsWith("Петля", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Палец петли — он стоит точно на оси поворота полотна.</summary>
+    public static bool IsHingePin(string meshName) =>
+        IsHinge(meshName) && meshName.Split('/')[^1].StartsWith("Палець", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>По чему искать ось поворота полотна: по пальцам петель, а если их в модели нет — по всем деталям петель.</summary>
+    public static IReadOnlyList<T> HingeAxisParts<T>(IEnumerable<T> parts, Func<T, string> nameOf)
+    {
+        var hinges = parts.Where(p => IsHinge(nameOf(p))).ToList();
+        var pins = hinges.Where(p => IsHingePin(nameOf(p))).ToList();
+        return pins.Count > 0 ? pins : hinges;
+    }
+
+    private static bool StaysOnFrameByName(string meshName) =>
         meshName.Contains("Стійк", StringComparison.OrdinalIgnoreCase) || meshName.Contains("Поріг", StringComparison.OrdinalIgnoreCase) ||
         meshName.Contains("Закривашк", StringComparison.OrdinalIgnoreCase) || meshName.Contains("Лиштв", StringComparison.OrdinalIgnoreCase) ||
         meshName.Contains("петл", StringComparison.OrdinalIgnoreCase) || meshName.Contains("заглушк", StringComparison.OrdinalIgnoreCase) ||
         meshName.Contains("Ванночк", StringComparison.OrdinalIgnoreCase) || meshName.Contains("Ексцентрик", StringComparison.OrdinalIgnoreCase) ||
-        meshName.Contains("планк", StringComparison.OrdinalIgnoreCase);
+        meshName.Contains("П-подібна-планк", StringComparison.OrdinalIgnoreCase) ||
+        // погонажный комплект стоит на стене: добор, телескопический наличник, стартовый брус, фрамуга
+        // (24.12.2026, дверь 63: «добор и телеск. наличник выезжают вместе с полотном»)
+        meshName.Contains("Погонажн", StringComparison.OrdinalIgnoreCase) || meshName.Contains("Добір", StringComparison.OrdinalIgnoreCase) ||
+        meshName.Contains("Телеск", StringComparison.OrdinalIgnoreCase) || meshName.Contains("Стартов", StringComparison.OrdinalIgnoreCase) ||
+        meshName.Contains("Фрамуг", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Зеркальный пол: зеркальная копия двери (y → −y) под полупрозрачной плоскостью цвета фона.
@@ -292,7 +341,7 @@ public static class DoorSceneBuilder
         }
         if (leafMeshes.Count > 0)
         {
-            var hinges = door.Where(g => NameOf(g).Contains("петл", StringComparison.OrdinalIgnoreCase)).Select(g => g.Bounds);
+            var hinges = HingeAxisParts(door, NameOf).Select(g => g.Bounds);
             var swing = LeafSwing.From(leaf, hinges, hingeOnLeft, outward);
             scene.LeafSwingSign = swing.OpenSign;
             // полотно модели SolidWorks может стоять приоткрытым: насколько — по граням «Полотна»; закрыть = довернуть назад,
@@ -334,6 +383,22 @@ public static class DoorSceneBuilder
         var whole = Rect3D.Empty;
         foreach (var g in door) whole.Union(g.Bounds);
         scene.MiddleZ = whole.IsEmpty ? 0 : whole.Z + whole.SizeZ / 2;
+        // линии рисуются поверх картинки, поэтому закрытое убирается расчётом: ребро под деталью, стоящей поверх (вырез в МДФ под
+        // броненакладкой), — сразу; линии рамы за полотном — при каждой отрисовке (полотно поворачивается), по коробке полотна
+        var onLeaf = new HashSet<GeometryModel3D>(leafMeshes);
+        var leafBoxes = leafMeshes.ToDictionary(g => g, g => g.Bounds);
+        var frameBoxes = door.Where(g => !onLeaf.Contains(g)).ToDictionary(g => g, g => g.Bounds);
+        if (leafMeshes.Count > 0)
+        {
+            // коробка полотна — его большие листы: стальное полотно и накладки (ручка и петли её не раздувают)
+            var slab = Rect3D.Empty;
+            foreach (var b in leafBoxes.Values.Where(b => b.SizeX > leaf.SizeX / 2 && b.SizeY > leaf.SizeY / 2)) slab.Union(b);
+            scene.LeafSlab = slab;
+            // рама как коробки — её длинные детали: стойки, порог, лиштва (мелочь — заглушки, петли — линий полотна не закрывает)
+            foreach (var pair in frameBoxes)
+                if (Math.Max(pair.Value.SizeX, pair.Value.SizeY) > 0.3 && (InFrameAssembly(NameOf(pair.Key)) || MdfLook.ZoneOf(NameOf(pair.Key)) == FinishZone.Architrave))
+                    scene.FrameBlocks.Add(pair.Value);
+        }
         foreach (var g in door)
         {
             string name = NameOf(g);
@@ -341,7 +406,10 @@ public static class DoorSceneBuilder
             if (g.Geometry is not MeshGeometry3D m) continue;
             var points = m.TriangleIndices.Select(i => m.Positions[i]).ToList();
             bool outside = g.Bounds.Z + g.Bounds.SizeZ / 2 > scene.MiddleZ;
-            (leafMeshes.Contains(g) ? scene.LeafSeams : scene.Seams).AddRange(SeamEdges.Find(points, 30).Select(e => (e, outside)));
+            bool leafPart = onLeaf.Contains(g);
+            var above = (leafPart ? leafBoxes : frameBoxes).Where(pair => !ReferenceEquals(pair.Key, g)).Select(pair => pair.Value).ToList();
+            (leafPart ? scene.LeafSeams : scene.Seams).AddRange(
+                SeamEdges.Find(points, 30).SelectMany(e => SeamEdges.Split(e, SeamPiece)).Where(e => !SeamEdges.Covered(e, outside, above)).Select(e => (e, outside)));
         }
 
         var c = ShowroomFloor;
@@ -733,7 +801,28 @@ public static class DoorSceneBuilder
     public static void Prepare(DoorConfiguration cfg, FittedModel model)
     {
         foreach (var m in FrameMeshes(cfg, model)) PaintedOf(m);
+        WarmTextures(cfg);
     }
+
+    /// <summary>Текстуры дерева МДФ (накладки и лиштва) — заранее, в фоновом потоке: первое создание текстуры — секунды
+    /// (замер 23.12.2026: 2,4 с в потоке окна при первой постройке сцены). Материал заморожен — годится в любом потоке.</summary>
+    public static void WarmTextures(DoorConfiguration cfg)
+    {
+        foreach (string id in new[] { cfg.LeafFinishId, cfg.ArchitraveFinishId })
+            if (Catalog.FindFinish(id) is { Kind: FinishKind.Wood } wood) Materials.Mdf(wood);
+    }
+
+    /// <summary>Покраска граней детали рамы (крашеные и некрашеные треугольники) — для сохранения вместе со сценой; не рама — null.</summary>
+    public static (IReadOnlyList<Point3D> Painted, IReadOnlyList<Point3D> Bare)? PaintingOf(RawMesh m)
+    {
+        if (!PaintSides.IsFramePart(m.Name)) return null;
+        var (painted, bare) = PaintedOf(m);
+        return (painted, bare);
+    }
+
+    /// <summary>Покраска граней детали рамы, посчитанная раньше (из сохранённой сцены): расчёт — секунды, с ней сцена строится сразу.</summary>
+    public static void RememberPainting(RawMesh m, List<Point3D> painted, List<Point3D> bare) =>
+        Paintings.AddOrUpdate(m.Triangles, Tuple.Create(m.Bare, painted, bare));
 
     private static (List<Point3D> Painted, List<Point3D> Bare) PaintedOf(RawMesh m)
     {
@@ -749,6 +838,7 @@ public static class DoorSceneBuilder
     {
         var part = new ScenePart("sw-model", name, $"SLDASM · {model.WidthMm:0}×{model.HeightMm:0}×{model.DepthMm:0} мм");
         var transparent = new List<GeometryModel3D>();
+        var clock = System.Diagnostics.Stopwatch.StartNew(); long tBounds, tSplit, tAdd = 0, tMesh = 0, tUnion = 0, mark;
         // стойки и порог: грани с оцинковкой в SolidWorks — некрашеный металл (отдельной сеткой, та же деталь)
         // грани лицом наружу — без обратной стороны (иначе стороны листа просвечивают друг сквозь друга)
         var meshes = model.Meshes.SelectMany(m =>
@@ -763,6 +853,7 @@ public static class DoorSceneBuilder
         var all = Rect3D.Empty;
         foreach (var m in model.Meshes) foreach (var p in m.Triangles) all.Union(p);
         var middle = all.IsEmpty ? new Point3D() : new Point3D(all.X + all.SizeX / 2, all.Y + all.SizeY / 2, all.Z + all.SizeZ / 2);
+        tBounds = clock.ElapsedMilliseconds;
         var uvOf = new Dictionary<string, Func<Point3D, Vector3D, Point>>();
         meshes = meshes.SelectMany(x =>
         {
@@ -771,15 +862,22 @@ public static class DoorSceneBuilder
             var (face, rest) = MdfLook.FaceSplit(x.Item1.Triangles, middle);
             return new[] { (x.Item1 with { Triangles = face }, false, (Finish?)wood), (x.Item1 with { Triangles = rest }, x.Item2, (Finish?)null) };
         }).ToList();
+        tSplit = clock.ElapsedMilliseconds - tBounds;
         foreach (var (mesh, oriented, wood) in meshes)
         {
+            mark = clock.ElapsedMilliseconds;
             var builder = new MeshBuilder();
             if (wood is null) builder.AddTriangles(mesh.Triangles);
             else builder.AddTriangles(mesh.Triangles, uvOf[mesh.Name]);
+            tAdd += clock.ElapsedMilliseconds - mark;
             if (builder.TriangleCount == 0) continue;
+            mark = clock.ElapsedMilliseconds;
             var material = wood is null ? Materials.Lit(new SolidColorBrush(mesh.Color) { Opacity = mesh.Opacity }, 0.3, 30) : Materials.Mdf(wood);
             var geometry = new GeometryModel3D(builder.ToMesh(), material) { BackMaterial = oriented ? null : material };
+            tMesh += clock.ElapsedMilliseconds - mark;
+            mark = clock.ElapsedMilliseconds;
             foreach (var p in mesh.Triangles) part.Bounds = Rect3D.Union(part.Bounds, new Rect3D(p, new Size3D(0, 0, 0)));
+            tUnion += clock.ElapsedMilliseconds - mark;
             scene.Lookup[geometry] = part;
             scene.MeshNames[geometry] = mesh.Name;
             scene.Triangles += builder.TriangleCount;
@@ -788,6 +886,8 @@ public static class DoorSceneBuilder
         }
         foreach (var g in transparent) scene.Model.Children.Add(g);
         scene.Parts.Add(part);
+        if (clock.ElapsedMilliseconds > 300)
+            Services.Journal.Append("Info", $"Модель в сцене по шагам: габарит {tBounds} мс, покраска и дерево {tSplit} мс, треугольники {tAdd} мс, сетки WPF {tMesh} мс, границы {tUnion} мс; сеток {meshes.Count()}");
     }
 
     // ---------- ручки ----------

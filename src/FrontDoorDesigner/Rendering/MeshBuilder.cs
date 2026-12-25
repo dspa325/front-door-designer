@@ -8,10 +8,12 @@ namespace FrontDoorDesigner.Rendering;
 /// <summary>Сборка MeshGeometry3D из параллелепипедов и цилиндров с нормалями и UV.</summary>
 public sealed class MeshBuilder
 {
-    private readonly Point3DCollection _positions = new();
-    private readonly Vector3DCollection _normals = new();
-    private readonly PointCollection _uv = new();
-    private readonly Int32Collection _indices = new();
+    // обычные списки, а не коллекции WPF: добавление в Point3DCollection по одной точке — уведомления и проверки на каждую
+    // (замер 23.12.2026: 162 тыс. треугольников двери — 2,9 с в потоке окна); коллекции WPF создаются разом в ToMesh
+    private readonly System.Collections.Generic.List<Point3D> _positions = new();
+    private readonly System.Collections.Generic.List<Vector3D> _normals = new();
+    private readonly System.Collections.Generic.List<Point> _uv = new();
+    private readonly System.Collections.Generic.List<int> _indices = new();
 
     public int TriangleCount => _indices.Count / 3;
 
@@ -139,10 +141,10 @@ public sealed class MeshBuilder
     {
         var mesh = new MeshGeometry3D
         {
-            Positions = _positions,
-            Normals = _normals,
-            TextureCoordinates = _uv,
-            TriangleIndices = _indices,
+            Positions = new Point3DCollection(_positions),
+            Normals = new Vector3DCollection(_normals),
+            TextureCoordinates = new PointCollection(_uv),
+            TriangleIndices = new Int32Collection(_indices),
         };
         mesh.Freeze();
         return mesh;

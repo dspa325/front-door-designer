@@ -14,7 +14,8 @@ public static class WoodTexture
     private const int H = 1280;
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, BitmapSource> Cache = new();
 
-    public static BitmapSource Get(Finish finish) => Cache.GetOrAdd(finish.Id, _ => Create(finish));
+    public static BitmapSource Get(Finish finish) =>
+        Cache.GetOrAdd(finish.Id, _ => ModelDecor.IsModelDecor(finish) ? ModelDecor.Picture(finish) : Create(finish));   // декор модели — её картинка
 
     /// <summary>Сколько метров дерева на текстуре: поперёк (ширина картинки) и вдоль волокон (высота) — для развёртки на детали.</summary>
     public const double TileWidthM = 1.0, TileLengthM = 2.5;

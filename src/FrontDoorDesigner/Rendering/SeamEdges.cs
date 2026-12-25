@@ -71,4 +71,55 @@ public static class SeamEdges
         }
         return result;
     }
+
+    /// <summary>Ребро накрыто другой деталью, стоящей поверх: середина ребра лежит в её границах, а сама деталь выступает дальше
+    /// ребра в сторону зрителя (outside — наружу, +Z; иначе внутрь). Так прячутся вырезы в МДФ под броненакладкой и ручкой:
+    /// линии рисуются поверх картинки и сами не знают, что их закрывает (23.12.2026).</summary>
+    public static bool Covered(SeamEdge edge, bool outside, IEnumerable<Rect3D> others, double margin = 0.0005)
+    {
+        var m = Middle(edge);
+        foreach (var b in others)
+        {
+            if (b.IsEmpty || m.X <= b.X + margin || m.X >= b.X + b.SizeX - margin || m.Y <= b.Y + margin || m.Y >= b.Y + b.SizeY - margin) continue;
+            if (outside ? b.Z + b.SizeZ > m.Z + margin : b.Z < m.Z - margin) return true;
+        }
+        return false;
+    }
+
+    /// <summary>Отрезок от глаза до точки проходит сквозь коробку (или точка внутри неё) — точку не видно. Коробка — полотно:
+    /// за ним прячутся линии рамы (петлевой наличник с вырезами под петли).</summary>
+    public static bool Blocked(Point3D eye, Point3D point, Rect3D box, double margin = 0.0005)
+    {
+        if (box.IsEmpty) return false;
+        double enter = 0, exit = 1;
+        foreach (var (from, to, min, size) in new[] { (eye.X, point.X, box.X, box.SizeX), (eye.Y, point.Y, box.Y, box.SizeY), (eye.Z, point.Z, box.Z, box.SizeZ) })
+        {
+            double lo = min + margin, hi = min + size - margin, d = to - from;
+            if (hi <= lo) return false;
+            if (Math.Abs(d) < 1e-12)
+            {
+                if (from <= lo || from >= hi) return false;
+                continue;
+            }
+            double t0 = (lo - from) / d, t1 = (hi - from) / d;
+            if (t0 > t1) (t0, t1) = (t1, t0);
+            enter = Math.Max(enter, t0);
+            exit = Math.Min(exit, t1);
+            if (enter >= exit) return false;
+        }
+        return true;
+    }
+
+    /// <summary>Длинное ребро — на отрезки не длиннее maxLength: заслонение проверяется по середине отрезка, и у длинной линии
+    /// (верхняя поперечка наличника за открытым полотном) прячется только закрытая часть, а не всё или ничего.</summary>
+    public static IEnumerable<SeamEdge> Split(SeamEdge edge, double maxLength)
+    {
+        var along = edge.B - edge.A;
+        int parts = maxLength > 0 ? (int)Math.Ceiling(along.Length / maxLength) : 1;
+        if (parts <= 1) { yield return edge; yield break; }
+        for (int i = 0; i < parts; i++)
+            yield return edge with { A = edge.A + along * ((double)i / parts), B = edge.A + along * ((double)(i + 1) / parts) };
+    }
+
+    public static Point3D Middle(SeamEdge edge) => new((edge.A.X + edge.B.X) / 2, (edge.A.Y + edge.B.Y) / 2, (edge.A.Z + edge.B.Z) / 2);
 }

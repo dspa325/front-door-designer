@@ -28,8 +28,6 @@ public static class MountingSize
 
     private static readonly Regex ProfileInTitle = new(@"(\d{2,3})\s*мм", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    public static bool IsKnown(int? profileMm) => profileMm is int p && Allowance.ContainsKey(p);
-
     public static (double WidthMm, double HeightMm) ToFrame(int? profileMm, double widthMm, double heightMm)
     {
         var (w, h) = AllowanceOf(profileMm);
@@ -62,33 +60,4 @@ public static class MountingSize
 
     private static (double Width, double Height) AllowanceOf(int? profileMm) =>
         profileMm is int p && Allowance.TryGetValue(p, out var a) ? a : (0, 0);
-
-    /// <summary>Фактический монтажный размер по размеру из заказа — таблицы производства «Монтажна ширина / висота фактична»
-    /// (фото пользователя, 29.11.2026). Колонки таблиц → типы дверей:
-    /// <list type="bullet">
-    /// <item>S63 (2 ПК 63): ширина +2, высота та же;</item>
-    /// <item>S60 / S75 / S100 (2 ПК 100): ширина +2 (в таблице 760…1000; больше 1000 — без припуска, по прежней таблице «для
-    /// менеджеров»), высота −2, но 2050 → 2053 (выделено в таблице);</item>
-    /// <item>S90 «ва» (2 ПК 90): ширина та же, высота −1;</item>
-    /// <item>S100 / S120 П-3К (3 ПК 100, 3 ПК 120): ширина +2, высота та же.</item>
-    /// </list>
-    /// Тип без колонки в таблице — null.</summary>
-    public static (int WidthMm, int HeightMm)? Actual(DoorTypeName type, int widthMm, int heightMm) => (type.Contours, type.ProfileMm) switch
-    {
-        (2, 63) => (widthMm + 2, heightMm),
-        (2, 100) => (widthMm is >= 740 and <= 1000 ? widthMm + 2 : widthMm, heightMm == 2050 ? 2053 : heightMm - 2),
-        (2, 90) => (widthMm, heightMm - 1),
-        (3, 100 or 120) => (widthMm + 2, heightMm),
-        _ => null,
-    };
-
-    /// <summary>Обратно к <see cref="Actual"/>: размер из заказа по фактическому (чтение размера из модели). Тип без колонки — null.</summary>
-    public static (int WidthMm, int HeightMm)? Order(DoorTypeName type, int actualWidthMm, int actualHeightMm) => (type.Contours, type.ProfileMm) switch
-    {
-        (2, 63) => (actualWidthMm - 2, actualHeightMm),
-        (2, 100) => (actualWidthMm - 2 is >= 740 and <= 1000 ? actualWidthMm - 2 : actualWidthMm, actualHeightMm == 2053 ? 2050 : actualHeightMm + 2),
-        (2, 90) => (actualWidthMm, actualHeightMm + 1),
-        (3, 100 or 120) => (actualWidthMm - 2, actualHeightMm),
-        _ => null,
-    };
 }

@@ -10,11 +10,11 @@ public class SolidWorksTextTests
 {
     // Регрессия: с суффиксом «mm» («1480mm») SolidWorks молча отклонял уравнение глобальной переменной
     [Theory]
-    [InlineData(1480, "мм", "1480")]
-    [InlineData(3, "", "3")]
-    public void Equation_value_is_a_plain_number(int value, string unit, string expected)
+    [InlineData(1480, "1480")]
+    [InlineData(3, "3")]
+    public void Equation_value_is_a_plain_number(int value, string expected)
     {
-        Assert.Equal(expected, new GlobalVariable("Door_Width", value, unit, "ввод").SwExpression);
+        Assert.Equal(expected, new GlobalVariable("Door_Width", value).SwExpression);
     }
 
     // Ловит: неверное соответствие номера версии и года (SolidWorks 2025 = ревизия 33)

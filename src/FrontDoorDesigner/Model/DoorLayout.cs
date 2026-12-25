@@ -9,7 +9,6 @@ public sealed class DoorLayout
     public const int Threshold = 20;
     public const int SideWidth = 340;
     public const int TransomHeight = 400;
-    public const int LeafThickness = 68;
 
     public const int MinLeafWidth = 700;
     public const int MaxLeafWidth = 1200;

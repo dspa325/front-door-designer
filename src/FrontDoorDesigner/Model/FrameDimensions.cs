@@ -16,12 +16,6 @@ public sealed record FrameDimension(string Assembly, string Component, string Di
     public const string Shown = "\u0001";
 }
 
-/// <summary>Положение по высоте (Y, мм) компонента Component в сборке Assembly — у не сопряжённой и не закреплённой детали.</summary>
-public sealed record ComponentShift(string Assembly, string Component, double YMm);
-
-/// <summary>Действует ли сопряжение Mate в сборке Assembly (Active = false — погашено).</summary>
-public sealed record MateSwitch(string Assembly, string Mate, bool Active);
-
 /// <summary>Сторона петель конфигурациями (пользователь, 20.11.2026): Configurations — одна и та же конфигурация («Ліва» / «Права»)
 /// у подсборки двери и блоков петель в верхней сборке; первая — дверь: по ней читается сторона и решается, переведена ли
 /// модель на конфигурации (нет — работает старый план гашением). Rest — что конфигурация не ведёт: детали верхней сборки.</summary>
@@ -69,7 +63,6 @@ public static class FrameSide
     private const string HingePost = "Стійка-петльова-2-ПК-63-мм.SLDASM";
     private const string LockPost = "Стійка-замкова-2-ПК-63-мм.SLDASM";
     private const string LeafAssembly = "Полотно-2-ПК-63-мм.SLDASM";
-    private const string TrimAssembly = "Лиштва.SLDASM";
     public const string TypesAssembly = "Дизайнер.SLDASM";
 
     /// <summary>Зеркальная левая деталь → её правый оригинал (файлы). После записи в оригинал зеркало перестраивается.</summary>
@@ -152,49 +145,6 @@ public static class FrameSide
     public static IReadOnlyList<string> HingeBlockPlates(HingeSide side) => side == HingeSide.Left
         ? new[] { "Пластина-20", "Пластина-21" }
         : new[] { "Пластина-15", "Пластина-16" };
-
-    private const string DoorAssembly = "2-ПК-63-мм.SLDASM";
-    private static readonly string[] LeafMates = ["Збіг1", "Збіг2", "Збіг3", "Ширина1", "Відстань1"];
-
-    /// <summary>Сопряжения полотна в «2-ПК-63-мм» (правые «Збіг1…», левые «Ліва · Збіг1…») — погашены у обоих:
-    /// в главной сборке полотно держит механизм открывания (петли, блокировка с «мама»), «2-ПК» там гибкая, и включённые
-    /// сопряжения переопределяли сборку (пользователь, 13.11.2026). По высоте полотно растёт вниз от верха (эскиз «Основание__»,
-    /// размер «Верх»), поэтому при пороге 33/23 не залезает под верхнюю стойку.</summary>
-    public static IReadOnlyList<MateSwitch> Mates(int? profileMm, HingeSide side)
-    {
-        if (profileMm != 63) return Array.Empty<MateSwitch>();
-        return LeafMates.Select(m => new MateSwitch(DoorAssembly, m, false))
-            .Concat(LeafMates.Select(m => new MateSwitch(DoorAssembly, "Ліва · " + m, false)))
-            .ToList();
-    }
-
-    /// <summary>Полотно держит верх (пользователь, 13.11.2026): высота D43 = высота − порог − 7 растёт в детали вверх от низа
-    /// (отверстия считаются от низа уравнениями), а главная сборка держит «Полотно-2-ПК-63-мм» блокировкой с верхней петлёй «мама»,
-    /// которая ходит с верхом рамы. Поэтому деталь в «Полотно-2-ПК-63-мм» сдвигается на −(D43 − 2000): при 2050 и пороге 43 — 0,
-    /// порог 23 — вниз на 20, высота 2000 — вверх на 50. Верх полотна и петли на нём остаются на месте.</summary>
-    public static IReadOnlyList<ComponentShift> LeafShift(int? profileMm, int sillHeightMm, double orderHeightMm)
-    {
-        if (profileMm != 63) return Array.Empty<ComponentShift>();
-        double y = 2007 + sillHeightMm - orderHeightMm;
-        return new[] { "Полотно-праве-2-ПК-63-мм", "Полотно-ліва-2-ПК-63-мм" }
-            .Select(c => new ComponentShift("Полотно-2-ПК-63-мм.SLDASM", c, y)).ToList();
-    }
-
-    /// <summary>Лиштвы стороны — отдельно от смены стороны: папка «МДФ» в главной сборке бывает погашена (лиштв в дереве нет),
-    /// и тогда «всё или ничего» не меняло сторону вовсе (пользователь, 13.11.2026). Переключаются, если нашлись.</summary>
-    public static IReadOnlyList<ComponentSwitch> TrimPlan(int? profileMm, HingeSide side)
-    {
-        // «Лиштва» — общая для 63 и 100
-        if (profileMm is not (63 or 100)) return Array.Empty<ComponentSwitch>();
-        bool left = side == HingeSide.Left;
-        return new[]
-        {
-            new ComponentSwitch(TrimAssembly, "Лиштва-суцільна-ліва", left),
-            new ComponentSwitch(TrimAssembly, "Лиштва-суцільна-права", !left),
-            new ComponentSwitch(TrimAssembly, "Лиштва-під-петлі-ліва", left),
-            new ComponentSwitch(TrimAssembly, "Лиштва-під-петлі-права", !left),
-        };
-    }
 
     /// <summary>Детали каркаса полотна 63 — компоненты главной сборки (папка «Бібліотека» → «Полотно»): у правого полотна
     /// экземпляры «-1», у левого — «-2».</summary>
@@ -319,9 +269,6 @@ public static class FrameHinges
     public static string NodeOf(string block) =>
         (block.EndsWith("-мама", StringComparison.Ordinal) ? "Петля-мама" : "Петля-папа") + (block.Contains("-ліва-", StringComparison.Ordinal) ? "-ліва" : "");
 
-    /// <summary>Средняя петля в блоке: «Блок-петлів-права-папа» → «Петля-папа-2», «…-ліва-мама» → «Петля-мама-ліва-2».</summary>
-    public static string MiddleOf(string block) => NodeOf(block) + "-2";
-
     /// <summary>Петли блоков выбранной стороны: крайние (1, 3) — всегда включены (в модели их могли погасить),
     /// средняя (2) — по количеству.</summary>
     public static IReadOnlyList<ComponentSwitch> Plan(int? profileMm, HingeSide side, int count)
@@ -342,17 +289,6 @@ public static class FrameHinges
 
     /// <summary>Средняя петля плана — по ней при загрузке читается количество петель.</summary>
     public static ComponentSwitch? Middle(IReadOnlyList<ComponentSwitch> plan) => plan.FirstOrDefault(s => s.Component.EndsWith("-2", StringComparison.Ordinal));
-
-    /// <summary>Тело модели из SolidWorks — деталь средней петли («Блок-петлів-…/Петля-папа-2/…»): при двух петлях
-    /// 3D-сцена убирает их из уже загруженной модели, не забирая её из SolidWorks заново.</summary>
-    public static bool IsMiddleHingePart(string meshName)
-    {
-        var segments = meshName.Split('/');
-        for (int i = 1; i < segments.Length - 1; i++)
-            if (segments[i - 1].StartsWith("Блок-петлів", StringComparison.Ordinal) &&
-                segments[i] is "Петля-папа-2" or "Петля-мама-2" or "Петля-папа-ліва-2" or "Петля-мама-ліва-2") return true;
-        return false;
-    }
 }
 
 /// <summary>Размеры деталей рамы по монтажному размеру из заказа. Приложение само пишет их в детали
@@ -364,14 +300,6 @@ public static class FrameHinges
 /// левые стойки и полотно — зеркальные, своих размеров у них нет.</summary>
 public static class FrameDimensions
 {
-    private const string Posts = "D2@Основа";
-    private const string Rails = "D2@Основа";
-    private const string LeafAssembly = "Полотно-2-ПК-63-мм.SLDASM", Leaf = "Полотно-праве-2-ПК-63-мм";
-    // загиб верхнего и нижнего отгиба полотна укорачивает его на 2 × 0,026 мм (замерено по модели, 09.11.2026)
-    private const double LeafFoldMm = 0.052;
-
-    /// <summary>Монтажный размер из прочитанных в модели размеров (обратно к Plan): ширина = верхняя стойка + 80,
-    /// высота = боковая стойка. read — пункты плана с прочитанными значениями (NaN — не прочитано). null — не хватает данных.</summary>
     // S100: длины стоек и лицевая («Front» — размер D8 эскиза профиля замковой стойки)
     private const string Top100Assembly = "Стійка-верхня-2-ПК-100-мм.SLDASM", Top100 = "Стійка-верхня-2-ПК-100-мм",
         Lock100Assembly = "Стійка-замкова-2-ПК-100-мм.SLDASM", Lock100 = "Стійка-замкова-права-2-ПК-100-мм", Length100 = "D2@Базова кромка", Front100 = "D8@Ескіз1";
@@ -394,9 +322,6 @@ public static class FrameDimensions
         string? dim = profileMm switch { 63 => Front63, 100 => Front100, _ => null };
         return read.FirstOrDefault(d => d.Dimension == dim && double.IsFinite(d.ValueMm) && d.ValueMm > 0)?.ValueMm;
     }
-
-    public static (int Width, int Height)? OrderSize(int? profileMm, IEnumerable<FrameDimension> read) =>
-        DoorTypes.OrderSize(DoorTypes.OfProfile(profileMm), read);
 
     /// <summary>Component = "" — размер самой сборки Assembly (сопряжение-расстояние в блоке петель).
     /// Полотну пишутся и переключатели «Петлі__»: D1 — количество петель, D2 — расстояние до нижней петли

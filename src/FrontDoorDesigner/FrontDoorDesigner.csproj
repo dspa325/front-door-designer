@@ -23,10 +23,9 @@
     </Reference>
   </ItemGroup>
 
+  <!-- надпись экрана загрузки — картинка пользователя (24.12.2026), буквы выделяются из неё при запуске -->
   <ItemGroup>
-    <Resource Include="Assets\Construction\*.png" />
-    <Resource Include="Assets\Construction\dims.json" />
-    <Resource Include="Assets\Brand\*.png" />
+    <Resource Include="Assets\solidworks.png" />
   </ItemGroup>
 
 </Project>

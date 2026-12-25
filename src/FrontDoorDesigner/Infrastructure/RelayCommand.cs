@@ -15,12 +15,6 @@ public sealed class RelayCommand : ICommand
         _canExecute = canExecute is null ? null : new Func<object?, bool>(_ => canExecute());
     }
 
-    public RelayCommand(Action<object?> execute, Func<object?, bool>? canExecute = null)
-    {
-        _execute = execute;
-        _canExecute = canExecute;
-    }
-
     public event EventHandler? CanExecuteChanged
     {
         add => CommandManager.RequerySuggested += value;
@@ -36,9 +30,14 @@ public sealed class RelayCommand : ICommand
 public sealed class AsyncRelayCommand : ICommand
 {
     private readonly Func<Task> _execute;
+    private readonly Func<bool>? _canExecute;
     private bool _running;
 
-    public AsyncRelayCommand(Func<Task> execute) => _execute = execute;
+    public AsyncRelayCommand(Func<Task> execute, Func<bool>? canExecute = null)
+    {
+        _execute = execute;
+        _canExecute = canExecute;
+    }
 
     public event EventHandler? CanExecuteChanged
     {
@@ -46,7 +45,7 @@ public sealed class AsyncRelayCommand : ICommand
         remove => CommandManager.RequerySuggested -= value;
     }
 
-    public bool CanExecute(object? parameter) => !_running;
+    public bool CanExecute(object? parameter) => !_running && (_canExecute?.Invoke() ?? true);
 
     public async void Execute(object? parameter)
     {

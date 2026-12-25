@@ -18,7 +18,7 @@ public class ConstructionReadingTests
         Assert.Equal(1.45, c.PostMetalMm, 3);
         Assert.Equal(0.25, c.PostPaintMm, 3);
         Assert.Equal(SillMaterial.Stainless, c.SillMaterial);
-        Assert.Equal(1.5, c.SillSheetMm(23), 3);
+        Assert.Equal(1.5, c.Sill(23).MetalMm, 3);
         Assert.Equal(("7024", "9005", "9016"), (c.FrameColor, c.LeafColor, c.HingeColor));
     }
 
@@ -35,7 +35,7 @@ public class ConstructionReadingTests
         Assert.Equal(sheet, c.PostMetalMm, 3);
         Assert.Equal(sheet, c.Sill(33).MetalMm, 3);
         Assert.Equal(paint, c.PostPaintMm, 3);
-        Assert.True(c.PostMetalMm >= ThicknessInput.MinMetalMm);
+        Assert.True(c.PostMetalMm >= 0.5);
     }
 
     // Ловит: лист 1,2 при краске по умолчанию 0,25 давал металл 0,95 — в поле «1,0», а у нержавейки «s = 0,95».
@@ -89,23 +89,6 @@ public class ConstructionReadingTests
     [InlineData("Полотно-2-ПК-63-мм-1", "2-ПК-63-мм-1/Полотно-2-ПК-63-мм-1", true)]
     public void Same_instance_by_path_not_by_last_name(string entity, string target, bool expected) =>
         Assert.Equal(expected, ConstructionReading.SameInstance(entity, target));
-
-    // Ловит: чтение смотрит не туда, куда пишет запись (переименовали деталь или сборку в одном месте)
-    [Theory]
-    [InlineData(HingeSide.Left)]
-    [InlineData(HingeSide.Right)]
-    public void Places_MatchWhatIsWritten(HingeSide hinge)
-    {
-        var p = ConstructionPlan.Places(63, hinge)!;
-        var w = ConstructionPlan.For(63, new FrameConstruction(), "", hinge);
-        Assert.All(p.Posts.Append(p.Sill), part => Assert.Contains(w.Sheets, s => s.Part == part));
-        // высота порога читается там же, куда пишется: конфигурация детали порога в её подсборке
-        Assert.Contains(w.Configurations, c => c.Assembly == p.SillHeightAssembly && c.Component == p.SillHeightComponent);
-        Assert.Contains(w.States, s => s.Assembly == p.SillAssembly && s.Component == p.SillComponent);   // цвет порога — состояние его узла в раме
-        Assert.Contains(w.States, s => s.Assembly == p.DoorAssembly && s.Component == p.LeafNode);   // цвет полотна — состояние в сборке двери
-        Assert.All(p.Hinges, h => Assert.Contains(w.Components, c => c.Assembly == p.HingeAssembly && c.Component == h));
-        Assert.Null(ConstructionPlan.Places(90, hinge));
-    }
 
     // Ловит: вид уже стоит, но SolidWorks хранит путь к .p2m иначе (регистр, другая папка) — приложение переписывает его
     // при каждом запуске и пересохраняет сборку

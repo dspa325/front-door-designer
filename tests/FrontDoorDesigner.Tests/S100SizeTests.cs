@@ -20,7 +20,7 @@ public class S100SizeTests
     {
         var read = new[] { Read("Стійка-верхня-2-ПК-100-мм", "D2@Базова кромка", topPost), Read("Стійка-замкова-права-2-ПК-100-мм", "D2@Базова кромка", post) };
 
-        Assert.Equal((width, height), FrameDimensions.OrderSize(100, read));
+        Assert.Equal((width, height), DoorTypes.OrderSize(DoorTypes.OfProfile(100), read));
     }
 
     // Ловит: лицевая стойка 100 не читается — наличник остаётся шириной другой серии

@@ -45,7 +45,7 @@ public static class DoorTypes
     public static DoorType? Of(string? configuration) =>
         DoorTypeName.Parse(configuration ?? "") is { } name ? All.FirstOrDefault(t => t.Name == name) : null;
 
-    /// <summary>Тип «2 ПК» серии профиля — для прежних планов по серии (FrameDimensions.Plan, Door100.Plan).</summary>
+    /// <summary>Тип «2 ПК» серии профиля — для прежнего плана по серии (FrameDimensions.Plan).</summary>
     public static DoorType? OfProfile(int? profileMm) => All.FirstOrDefault(t => t.Name.Contours == 2 && t.Name.ProfileMm == profileMm);
 
     /// <summary>Что читать при загрузке типа: у 2 ПК 63 и 100 — прежний план серии (с лицевой стойкой для наличника), у остальных — план типа.</summary>

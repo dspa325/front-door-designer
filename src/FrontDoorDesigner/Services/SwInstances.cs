@@ -43,6 +43,10 @@ public static class SwInstances
     /// <summary>Все экземпляры SolidWorks из ROT (COM-объекты SldWorks), по порядку регистрации. Если записей
     /// «SolidWorks_PID_» нет (их убирает закрытие второго запущенного SolidWorks) — экземпляр из активной регистрации
     /// по CLSID: иначе подключение запустило бы ещё один SolidWorks.</summary>
+    /// <summary>Работать только с этим экземпляром SolidWorks — номер процесса из переменной окружения FDD_SW_PID (для проверок на
+    /// копии модели, когда в другом SolidWorks открыт эталон с тем же именем сборки). Не задана — как обычно.</summary>
+    public static int? OnlyPid { get; } = int.TryParse(Environment.GetEnvironmentVariable("FDD_SW_PID"), NumberStyles.None, CultureInfo.InvariantCulture, out int p) ? p : null;
+
     public static List<object> Running()
     {
         var result = new List<object>();
@@ -57,7 +61,7 @@ public static class SwInstances
             try
             {
                 one[0].GetDisplayName(context, null, out string name);
-                if (TryParsePid(name, out _) && table.GetObject(one[0], out object app) == 0) result.Add(app);
+                if (TryParsePid(name, out int pid) && (OnlyPid is not { } only || pid == only) && table.GetObject(one[0], out object app) == 0) result.Add(app);
                 else if (active is null && clsid is { } id && IsActiveRegistration(name, id) && table.GetObject(one[0], out object reg) == 0) active = reg;
             }
             catch (COMException)
@@ -68,10 +72,17 @@ public static class SwInstances
         if (active is not null)
         {
             // тот же экземпляр, что и по PID, — второй ссылкой не держим (Release второй ссылки снял бы и первую)
-            if (result.Count == 0) result.Add(active);
+            // записи с номером процесса может не быть (её убирает закрытие второго SolidWorks) — тогда спросить номер у него самого
+            if (result.Count == 0 && (OnlyPid is not { } wanted || ProcessOf(active) == wanted)) result.Add(active);
             else if (!result.Any(r => ReferenceEquals(r, active))) Marshal.ReleaseComObject(active);
         }
         return result;
+    }
+
+    private static int ProcessOf(object app)
+    {
+        try { return app is SolidWorks.Interop.sldworks.SldWorks sw ? sw.GetProcessID() : 0; }
+        catch (COMException) { return 0; }
     }
 
     [DllImport("ole32.dll")]

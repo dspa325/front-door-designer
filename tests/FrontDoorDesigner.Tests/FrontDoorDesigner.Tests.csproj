@@ -23,9 +23,4 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\FrontDoorDesigner\FrontDoorDesigner.csproj" />
   </ItemGroup>
-
-  <ItemGroup>
-    <!-- настоящие контуры сечений из модели (выгрузка приложения) -->
-    <None Update="Data\*.txt" CopyToOutputDirectory="PreserveNewest" />
-  </ItemGroup>
 </Project>

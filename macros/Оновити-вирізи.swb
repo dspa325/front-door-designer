@@ -1,0 +1,11 @@
+' Вырезы под установленную фурнитуру в активной сборке: запускает Front Door Designer без окна.
+' Итог - в строке состояния SolidWorks; если что-то не получилось - сообщение.
+Dim swApp As Object
+Dim swShell As Object
+
+Sub main()
+    Set swApp = Application.SldWorks
+    Set swShell = CreateObject("WScript.Shell")
+    swShell.Environment("Process")("FDD_SW_PID") = CStr(swApp.GetProcessID())
+    swShell.Run """D:\[Solidworks]\Front Door Designer\artifacts\bin\FrontDoorDesigner\debug\FrontDoorDesigner.exe"" --cuts", 0, False
+End Sub

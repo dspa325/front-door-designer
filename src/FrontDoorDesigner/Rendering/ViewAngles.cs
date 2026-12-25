@@ -50,15 +50,6 @@ public static class ViewAngles
         return (Math.Max(halfH / tanV, halfW / tanH) + depth, ShowroomRefHeight * 0.56);
     }
 
-    /// <summary>Сдвиг кадра (px), при котором левый край двери встаёт на отступ margin от левого края окна;
-    /// doorLeft — где левый край сейчас, при текущем сдвиге shift.</summary>
-    public static double DockShift(double doorLeft, double shift, double margin) => shift + doorLeft - margin;
-
-    /// <summary>То же, когда дверь у края станет крупнее в growth раз: центр двери на экране = ширина окна / 2 − сдвиг,
-    /// левый край будущей двери (шириной doorWidth·growth) — на отступ margin.</summary>
-    public static double DockShift(double doorLeft, double doorWidth, double shift, double margin, double growth) =>
-        doorLeft + doorWidth / 2 + shift - doorWidth * growth / 2 - margin;
-
     /// <summary>Куда крутить камеру из угла from, чтобы прийти в угол to не дальше чем на пол-оборота:
     /// «Снаружи» ↔ «Внутри» — ровно 180° туда и обратно, без лишнего оборота.</summary>
     public static double TurnTarget(double from, double to)

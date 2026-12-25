@@ -23,10 +23,12 @@ public partial class MainWindow : Window
 
     private async void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
-        if (_flushed || DataContext is not MainViewModel { HasUnsentEdits: true } vm) return;
+        if (_flushed || DataContext is not MainViewModel vm || !(vm.HasUnsentEdits || vm.IsCutting)) return;
         e.Cancel = true;
         _flushed = true;
         IsEnabled = false;   // правок больше не принимать — они бы уже не ушли
+        // вырезы меняются до минуты — дождаться полностью: оборванная команда оставила бы деталь откаченной
+        if (vm.IsCutting) { Hide(); await vm.CutsFinished; }
         try { await System.Threading.Tasks.Task.WhenAny(vm.FlushLiveSyncAsync(), System.Threading.Tasks.Task.Delay(TimeSpan.FromMinutes(1))); }
         catch (Exception ex) { Services.Journal.Append("Warn", "Закрытие: правки не отправлены — " + ex.Message); }
         Close();

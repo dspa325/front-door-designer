@@ -51,4 +51,45 @@ public class SeamEdgesTests
         Assert.True(edge.FacesCamera(new Point3D(0.5, -5, 0)));
         Assert.False(edge.FacesCamera(new Point3D(0.5, 5, -5)));
     }
+
+    // Ловит: вырез в МДФ под броненакладкой рисовался линиями поверх накладки
+    [Fact]
+    public void Edge_under_a_part_mounted_over_it_is_covered()
+    {
+        var edge = new SeamEdge(new Point3D(0.40, 1.00, 0.016), new Point3D(0.44, 1.00, 0.016), new Vector3D(0, 0, 1), new Vector3D(0, 1, 0));
+        var plate = new Rect3D(0.38, 0.95, 0.016, 0.08, 0.12, 0.004);      // накладка поверх выреза, снаружи
+        var steel = new Rect3D(0, 0, -0.06, 0.86, 2.0, 0.06);              // стальное полотно — позади
+        var far = new Rect3D(0.60, 0.95, 0.016, 0.08, 0.12, 0.004);        // накладка в стороне
+
+        Assert.True(SeamEdges.Covered(edge, outside: true, new[] { plate }));
+        Assert.False(SeamEdges.Covered(edge, outside: true, new[] { steel, far }));
+        Assert.False(SeamEdges.Covered(edge, outside: false, new[] { plate }));   // изнутри накладка не «поверх»
+    }
+
+    // Ловит: линии петлевого наличника (вырезы под петли) шли сквозь полотно
+    [Fact]
+    public void Point_behind_the_leaf_box_is_blocked()
+    {
+        var leaf = new Rect3D(0, 0, 0, 0.86, 2.0, 0.08);
+        var eye = new Point3D(0.4, 1.0, 3);
+        Assert.True(SeamEdges.Blocked(eye, new Point3D(0.4, 1.0, -0.02), leaf));    // позади полотна
+        Assert.True(SeamEdges.Blocked(eye, new Point3D(0.4, 1.0, 0.04), leaf));     // внутри полотна
+        Assert.False(SeamEdges.Blocked(eye, new Point3D(0.4, 1.0, 0.10), leaf));    // перед полотном
+        Assert.False(SeamEdges.Blocked(eye, new Point3D(0.95, 1.0, -0.02), leaf));  // сбоку от полотна
+        Assert.False(SeamEdges.Blocked(eye, new Point3D(0.4, 1.0, -0.02), Rect3D.Empty));
+    }
+
+    // Ловит: длинная линия верхней поперечки наличника видна сквозь открытое полотно целиком (середина линии — не за полотном)
+    [Fact]
+    public void Long_edge_is_split_so_only_the_hidden_part_is_dropped()
+    {
+        var edge = new SeamEdge(new Point3D(0, 2.05, 0), new Point3D(0.96, 2.05, 0), new Vector3D(0, 0, 1), new Vector3D(0, 1, 0));
+        var parts = SeamEdges.Split(edge, 0.04).ToList();
+
+        Assert.Equal(24, parts.Count);
+        Assert.Equal(edge.A, parts[0].A);
+        Assert.Equal(0.96, parts[^1].B.X, 9);
+        Assert.All(parts, p => Assert.True((p.B - p.A).Length <= 0.04 + 1e-9 && p.N1 == edge.N1 && p.N2 == edge.N2));
+        Assert.Single(SeamEdges.Split(edge with { B = new Point3D(0.03, 2.05, 0) }, 0.04));
+    }
 }
