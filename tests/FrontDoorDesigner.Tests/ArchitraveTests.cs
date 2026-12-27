@@ -35,7 +35,7 @@ public class ArchitraveTests
     {
         var plan = Architrave.Plan(100, 960, 2050);
 
-        foreach (var side in new[] { "Лиштва-суцільна-права", "Лиштва-під-петлі-права" })
+        foreach (var side in new[] { "Лиштва-суцільна", "Лиштва-під-петлі" })
         {
             Assert.Equal(79, Value(plan, side, "D2@Ескіз1"));
             Assert.Equal(10, Value(plan, side, "D1@Ескіз1"));
@@ -57,8 +57,8 @@ public class ArchitraveTests
         // 2060: наружная МДФ 1980 (у 2050 — 1975) → боковые +5; ширина 1000 → верхняя +40
         var plan = Architrave.Plan(100, 1000, 2060);
 
-        Assert.Equal(2005, Value(plan, "Лиштва-суцільна-права", "D1@Основа", "Горизонтально"));
-        Assert.Equal(2084, Value(plan, "Лиштва-під-петлі-права", "D1@Основа", "Сіті"));
+        Assert.Equal(2005, Value(plan, "Лиштва-суцільна", "D1@Основа", "Горизонтально"));
+        Assert.Equal(2084, Value(plan, "Лиштва-під-петлі", "D1@Основа", "Сіті"));
         Assert.Equal(1075, Value(plan, "Лиштва-верхня", "D1@Основа", "Горизонтально"));
         Assert.Equal(917, Value(plan, "Лиштва-верхня", "D1@Основа", "Сіті"));
     }
@@ -68,10 +68,10 @@ public class ArchitraveTests
     {
         var plan = Architrave.Plan(63, 960, 2050);
 
-        Assert.Equal(49, Value(plan, "Лиштва-суцільна-права", "D2@Ескіз1"));
-        Assert.Equal(8, Value(plan, "Лиштва-суцільна-права", "D1@Ескіз1"));
-        Assert.Equal(2027, Value(plan, "Лиштва-суцільна-права", "D1@Основа", "Горизонтально"));
-        Assert.Equal(2076, Value(plan, "Лиштва-суцільна-права", "D1@Основа", "Під 45"));
+        Assert.Equal(49, Value(plan, "Лиштва-суцільна", "D2@Ескіз1"));
+        Assert.Equal(8, Value(plan, "Лиштва-суцільна", "D1@Ескіз1"));
+        Assert.Equal(2027, Value(plan, "Лиштва-суцільна", "D1@Основа", "Горизонтально"));
+        Assert.Equal(2076, Value(plan, "Лиштва-суцільна", "D1@Основа", "Під 45"));
         Assert.Equal(1034, Value(plan, "Лиштва-верхня", "D1@Основа", "Горизонтально"));
         Assert.Equal(837, Value(plan, "Лиштва-верхня", "D1@Основа", "Сіті"));
         Assert.Equal(935, Value(plan, "Лиштва-верхня", "D1@Основа", "Під 45"));

@@ -111,7 +111,7 @@ public class MdfTextureTests
     {
         var front = new Vector3D(0, 0, 1);
         var post = Box(0.08, 2.0);
-        var uvPost = MdfLook.Uv(post, "Лиштва-1/Лиштва-суцільна-права-1");
+        var uvPost = MdfLook.Uv(post, "Лиштва-1/Лиштва-суцільна-1");
         Point bottom = uvPost(new Point3D(0, 0, 0.01), front), topPt = uvPost(new Point3D(0, 2.0, 0.01), front), side = uvPost(new Point3D(0.08, 0, 0.01), front);
         Assert.Equal(2.0 / MdfLook.TileLength, System.Math.Abs(topPt.Y - bottom.Y), 6);
         Assert.Equal(0, topPt.X - bottom.X, 6);

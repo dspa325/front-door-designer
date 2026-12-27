@@ -150,11 +150,11 @@ public class Door100Tests
         var plan = Architrave.Plan(100, 960, 2050);
         double Len(string part, string style) => plan.Single(d => d.Component == part && d.Dimension == "D1@Основа" && d.Configuration == style).ValueMm;
 
-        Assert.Equal(2000, Len("Лиштва-суцільна-права", "Горизонтально"));
+        Assert.Equal(2000, Len("Лиштва-суцільна", "Горизонтально"));
         Assert.Equal(1035, Len("Лиштва-верхня", "Горизонтально"));
-        Assert.Equal(2079, Len("Лиштва-суцільна-права", "Сіті"));
+        Assert.Equal(2079, Len("Лиштва-суцільна", "Сіті"));
         Assert.Equal(877, Len("Лиштва-верхня", "Сіті"));
-        Assert.Equal(2079, Len("Лиштва-суцільна-права", "Під 45"));
+        Assert.Equal(2079, Len("Лиштва-суцільна", "Під 45"));
         Assert.Equal(877, Len("Лиштва-верхня", "Під 45"));
     }
 }

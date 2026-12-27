@@ -96,7 +96,7 @@ public class SizeCheckTests
     [Fact]
     public void Architrave_follows_the_series_of_the_type()
     {
-        double Side(string type) => SizeCheck.Architrave(T(type), 960, 2050).Single(d => d.Component == "Лиштва-суцільна-права" && d.Dimension == "D1@Основа" && d.Configuration == "Горизонтально").ValueMm;
+        double Side(string type) => SizeCheck.Architrave(T(type), 960, 2050).Single(d => d.Component == "Лиштва-суцільна" && d.Dimension == "D1@Основа" && d.Configuration == "Горизонтально").ValueMm;
         Assert.Equal(2027, Side("2 ПК 63 мм"));
         Assert.Equal(2000, Side("2 ПК 100 мм"));
         Assert.Empty(SizeCheck.Architrave(T("2 ПК 90 мм"), 960, 2050));
