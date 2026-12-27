@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Linq;
 using System.Windows.Media;
 
 namespace FrontDoorDesigner.Rendering;
@@ -23,6 +24,28 @@ public static class ModelLooks
 
     /// <summary>Цвет детали, у вида которой нет картинки на диске: цвет детали по умолчанию в SolidWorks (так её рисует и он).</summary>
     public static Color NoPictureColor { get; } = Color.FromRgb(202, 209, 238);
+
+    /// <summary>Картинка внешнего вида на этом компьютере. Вид хранит полный путь («D:\[Solidworks]\Textures\…»), а модель одна
+    /// на двух компьютерах и лежит на разных дисках (D: и X:): картинки нет по записанному пути — берётся файл с тем же именем
+    /// из папки «Textures» открытой модели (сначала с теми же подпапками, потом по имени). Нет и там — null
+    /// (27.12.2026: на X: накладки МДФ показывались цветом по умолчанию вместо декора).</summary>
+    public static string? PictureFile(string storedPath, string projectRoot)
+    {
+        if (storedPath.Length == 0) return null;
+        if (System.IO.File.Exists(storedPath)) return storedPath;
+        if (projectRoot.Length == 0) return null;
+        string folder = System.IO.Path.Combine(projectRoot, TexturesFolder);
+        if (!System.IO.Directory.Exists(folder)) return null;
+        string mark = "\\" + TexturesFolder + "\\";
+        int at = storedPath.LastIndexOf(mark, StringComparison.OrdinalIgnoreCase);
+        if (at >= 0 && System.IO.Path.Combine(folder, storedPath[(at + mark.Length)..]) is var same && System.IO.File.Exists(same)) return same;
+        string name = System.IO.Path.GetFileName(storedPath);
+        return name.Length == 0 ? null
+            : System.IO.Directory.EnumerateFiles(folder, name, System.IO.SearchOption.AllDirectories).OrderBy(p => p.Length).FirstOrDefault();
+    }
+
+    /// <summary>Папка картинок декора в папке модели.</summary>
+    public const string TexturesFolder = "Textures";
 
     /// <summary>Какой вид детали показывает её целиком: вид на единственном теле важнее вида самой детали (как в SolidWorks);
     /// виды граней и элементов целую деталь не красят.</summary>

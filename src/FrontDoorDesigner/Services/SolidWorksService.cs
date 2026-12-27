@@ -914,6 +914,7 @@ public sealed partial class SolidWorksService
         var meshes = new List<RawMesh>();
         var pictures = new Dictionary<string, string>(StringComparer.Ordinal);   // компонент → картинка его внешнего вида (декор МДФ)
         var missingPictures = new List<string>();   // виды, чьей картинки нет на диске
+        string pictureRoot = System.IO.Path.GetDirectoryName(model.GetPathName() ?? "") ?? "";   // папка модели: в ней «Textures»
         int skipped = 0;
         IReadOnlyList<string> unplacedAll = Array.Empty<string>();
         const int solidBody = 0; // swSolidBody
@@ -1015,7 +1016,7 @@ public sealed partial class SolidWorksService
                 // цвет — как в сборке: свой цвет экземпляра, иначе внешний вид того состояния отображения, которое экземпляр
                 // показывает (деталь в своём окне могла остаться в другом: накладка «Бронза», а в двери — «Хром»), иначе цвет детали
                 var instanceColor = ColorOf((object)comp.MaterialPropertyValues);
-                var look = instanceColor is null ? LookOf(comp, info.Bodies) : null;
+                var look = instanceColor is null ? LookOf(comp, info.Bodies, pictureRoot) : null;
                 var color = instanceColor ?? look?.Color ?? info.Color;
                 string name = compName.Length > 0 ? compName : "компонент";
                 if (look?.Picture is { } picture) pictures[name] = picture;
@@ -1323,7 +1324,7 @@ public sealed partial class SolidWorksService
 
     /// <summary>Внешний вид экземпляра в состоянии отображения, которое он показывает в сборке: вид на единственном теле, иначе вид
     /// детали целиком. Нет состояния или вида — null (тогда цвет детали).</summary>
-    private static ((Color, double) Color, string? Picture, string? MissingPicture)? LookOf(Component2 comp, int bodies)
+    private static ((Color, double) Color, string? Picture, string? MissingPicture)? LookOf(Component2 comp, int bodies, string projectRoot)
     {
         try
         {
@@ -1341,8 +1342,9 @@ public sealed partial class SolidWorksService
             // вид с картинкой и белым основным цветом (плёнка МДФ): цвет — средний по картинке, сама картинка — в сцену
             string texture = pick.TextureFilename ?? "";
             if (Rendering.ModelLooks.IsPictureLook(pick.FileName, pick.PrimaryColor) && texture.Length > 0)
-                return System.IO.File.Exists(texture)
-                    ? ((Rendering.ModelDecor.AverageColor(texture), 1), texture, null)
+                // путь в виде — с того компьютера, где его назначали: картинка ищется и в «Textures» открытой модели
+                return Rendering.ModelLooks.PictureFile(texture, projectRoot) is { } file
+                    ? ((Rendering.ModelDecor.AverageColor(file), 1), file, null)
                     // картинки нет на диске: SolidWorks рисует такую деталь своим цветом по умолчанию — и сцена тоже (не белой)
                     : ((Rendering.ModelLooks.NoPictureColor, 1), null, texture);
             return ((Rendering.ModelLooks.ColorOf(pick.FileName, pick.PrimaryColor), 1), null, null);

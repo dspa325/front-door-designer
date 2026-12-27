@@ -37,6 +37,31 @@ public class ModelLooksTests
     public void Look_whose_colour_comes_from_its_picture(string file, int colorRef, bool picture) =>
         Assert.Equal(picture, ModelLooks.IsPictureLook(file, colorRef));
 
+    // Ловит: модель лежит на X:, вид хранит путь «D:\[Solidworks]\Textures\…» — накладка МДФ без декора (27.12.2026)
+    [Fact]
+    public void Picture_stored_with_the_path_of_another_computer_is_taken_from_the_textures_of_the_open_model()
+    {
+        string root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "fdd-looks-" + System.Guid.NewGuid().ToString("N"));
+        string here = System.IO.Path.Combine(root, "X", "[Solidworks]"), there = System.IO.Path.Combine(root, "D", "[Solidworks]");
+        try
+        {
+            System.IO.Directory.CreateDirectory(System.IO.Path.Combine(here, "Textures", "МДФ"));
+            System.IO.Directory.CreateDirectory(System.IO.Path.Combine(there, "Textures"));
+            string dub = System.IO.Path.Combine(here, "Textures", "Dub_kraft_zolotyi.jpg"), olha = System.IO.Path.Combine(here, "Textures", "МДФ", "Olha.jpg");
+            string onlyThere = System.IO.Path.Combine(there, "Textures", "Тільки-там.jpg");
+            foreach (string f in new[] { dub, olha, onlyThere }) System.IO.File.WriteAllText(f, "");
+
+            Assert.Equal(dub, ModelLooks.PictureFile(System.IO.Path.Combine(root, "нема такого", "Textures", "Dub_kraft_zolotyi.jpg"), here));
+            Assert.Equal(olha, ModelLooks.PictureFile(System.IO.Path.Combine(root, "нема такого", "Textures", "МДФ", "Olha.jpg"), here));   // с подпапкой
+            Assert.Equal(olha, ModelLooks.PictureFile(System.IO.Path.Combine(root, "нема такого", "Olha.jpg"), here));                      // только по имени
+            Assert.Equal(onlyThere, ModelLooks.PictureFile(onlyThere, here));                    // файл по записанному пути есть — он сам
+            Assert.Null(ModelLooks.PictureFile(System.IO.Path.Combine(root, "нема такого", "Textures", "Немає.jpg"), here));
+            Assert.Null(ModelLooks.PictureFile(System.IO.Path.Combine(root, "нема такого", "Textures", "Dub_kraft_zolotyi.jpg"), ""));
+            Assert.Null(ModelLooks.PictureFile("", here));
+        }
+        finally { System.IO.Directory.Delete(root, recursive: true); }
+    }
+
     [Fact]
     public void Decor_colour_is_the_average_of_its_picture()
     {
