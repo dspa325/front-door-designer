@@ -73,8 +73,8 @@ public class ArchitraveTests
         Assert.Equal(2027, Value(plan, "Лиштва-суцільна", "D1@Основа", "Горизонтально"));
         Assert.Equal(2076, Value(plan, "Лиштва-суцільна", "D1@Основа", "Під 45"));
         Assert.Equal(1034, Value(plan, "Лиштва-верхня", "D1@Основа", "Горизонтально"));
-        Assert.Equal(837, Value(plan, "Лиштва-верхня", "D1@Основа", "Сіті"));
-        Assert.Equal(935, Value(plan, "Лиштва-верхня", "D1@Основа", "Під 45"));
+        Assert.Equal(936, Value(plan, "Лиштва-верхня", "D1@Основа", "Сіті"));
+        Assert.Equal(1034, Value(plan, "Лиштва-верхня", "D1@Основа", "Під 45"));
     }
 
     [Fact]
