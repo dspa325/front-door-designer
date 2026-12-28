@@ -50,6 +50,27 @@ public class CutSampleTests
     }
 
     [Theory]
+    [InlineData("Комплект-SAP-101-13-1", true)]
+    [InlineData("Комплект-SAP-115-Cuadro-BLACK-1", true)]
+    [InlineData("Комплект-SAP-115-Cuadro-BLACK-2", false)]
+    public void Condition_accepts_any_of_several_components(string shown, bool expected)
+    {
+        var when = CutCondition.Parse("Компонент = Комплект-SAP-101-13-1; Комплект-SAP-115-Cuadro-BLACK-1")!;
+        Assert.Equal(expected, when.IsMet(_ => null, c => c == shown));
+        Assert.Equal(!expected, CutCondition.Parse("Компонент ≠ Комплект-SAP-101-13-1; Комплект-SAP-115-Cuadro-BLACK-1")!.IsMet(_ => null, c => c == shown));
+    }
+
+    [Fact]
+    public void Component_with_configuration_is_passed_whole()
+    {
+        // «имя@конфигурация» разбирает уже проверка установленных компонентов: условие отдаёт строку как есть
+        var asked = new List<string>();
+        var when = CutCondition.Parse("Компонент = Комплект-SAP-115-Cuadro-BLACK-з-чашкою-1@Внутр. откр.")!;
+        Assert.True(when.IsMet(_ => null, c => { asked.Add(c); return true; }));
+        Assert.Equal(new[] { "Комплект-SAP-115-Cuadro-BLACK-з-чашкою-1@Внутр. откр." }, asked);
+    }
+
+    [Theory]
     [InlineData(257.2, 1, true)]        // сувальдный 257 без накладки — прорезь ключа нужна
     [InlineData(257.2, 206.2, false)]   // накладка 206 режет свою
     [InlineData(1001, 1, false)]

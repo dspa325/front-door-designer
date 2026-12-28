@@ -6,14 +6,14 @@ using System.Linq;
 namespace FrontDoorDesigner.Model;
 
 /// <summary>Одно требование условия: номер фурнитуры равен одному из значений («Доп = 1001; 257.2»), не равен им
-/// («Накладка ≠ 206; 206.2») или включён компонент («Компонент = Накладки/Зовнішня»).</summary>
+/// («Накладка ≠ 206; 206.2») или включён компонент («Компонент = Накладки/Зовнішня»; несколько через «;» — любой из них; «Комплект-1@Внутр. откр.» — компонент в этой конфигурации).</summary>
 public sealed record CutClause(string Key, IReadOnlyList<double> Values, string Component, bool Negated)
 {
     private const double Tolerance = 0.05;   // 257 и 257.2 — разные замки
 
     internal bool? IsMet(Func<string, double?> number, Func<string, bool> installed)
     {
-        bool? met = Component.Length > 0 ? installed(Component)
+        bool? met = Component.Length > 0 ? Component.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Any(installed)
                   : number(Key) is { } now ? Values.Any(v => Math.Abs(v - now) < Tolerance)
                   : null;
         return met is { } m ? m != Negated : null;

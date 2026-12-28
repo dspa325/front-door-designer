@@ -141,7 +141,14 @@ public sealed class CutSync
 
         // имя — у всех компонентов, остальное — только у подходящих: каждый вопрос к SolidWorks стоит около 10 мс
         var components = List<Component2>((object)((AssemblyDoc)top).GetComponents(false)).Select(c => (Component: c, Name: c.Name2 ?? "")).ToList();
-        bool Installed(string wanted) => components.Any(c => CutCondition.SameComponent(wanted, c.Name) && c.Component.GetSuppression2() != SuppressedComponent);
+        // «Комплект-…-1@Внутр. откр.» — компонент включён и показывает эту конфигурацию (чашка накладки стоит с одной стороны двери)
+        bool Installed(string wanted)
+        {
+            int at = wanted.LastIndexOf('@');
+            string name = at > 0 ? wanted[..at].Trim() : wanted, shows = at > 0 ? wanted[(at + 1)..].Trim() : "";
+            return components.Any(c => CutCondition.SameComponent(name, c.Name) && c.Component.GetSuppression2() != SuppressedComponent
+                                    && (shows.Length == 0 || string.Equals(c.Component.ReferencedConfiguration, shows, StringComparison.OrdinalIgnoreCase)));
+        }
         var shown = new Dictionary<string, Component2?>(StringComparer.OrdinalIgnoreCase);
         Component2? Shown(string file)
         {
