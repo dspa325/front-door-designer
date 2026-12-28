@@ -143,7 +143,7 @@ public class Door100Tests
         Assert.Equal(962 - 34, kit.Single(d => d.Component == "Монтажна-П-подібна-планка-горизонтальна").ValueMm);
     }
 
-    // Ловит: наличник двери 100 не по размерам, подтверждённым пользователем при 960 × 2050 (17.11.2026)
+    // Ловит: наличник двери 100 не по размерам, подтверждённым пользователем при 960 × 2050 (верх — 28.12.2026: 1034 и 876)
     [Fact]
     public void Architrave_100_matches_the_confirmed_lengths()
     {
@@ -151,10 +151,10 @@ public class Door100Tests
         double Len(string part, string style) => plan.Single(d => d.Component == part && d.Dimension == "D1@Основа" && d.Configuration == style).ValueMm;
 
         Assert.Equal(2000, Len("Лиштва-суцільна", "Горизонтально"));
-        Assert.Equal(1035, Len("Лиштва-верхня", "Горизонтально"));
+        Assert.Equal(1034, Len("Лиштва-верхня", "Горизонтально"));
         Assert.Equal(2079, Len("Лиштва-суцільна", "Сіті"));
-        Assert.Equal(877, Len("Лиштва-верхня", "Сіті"));
+        Assert.Equal(876, Len("Лиштва-верхня", "Сіті"));
         Assert.Equal(2079, Len("Лиштва-суцільна", "Під 45"));
-        Assert.Equal(877, Len("Лиштва-верхня", "Під 45"));
+        Assert.Equal(1034, Len("Лиштва-верхня", "Під 45"));
     }
 }

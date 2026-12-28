@@ -29,7 +29,7 @@ public class ArchitraveTests
         Assert.Equal(outer, MdfSizes.OuterHeight(63, height));
     }
 
-    // размеры, подтверждённые пользователем 17.11.2026 (сбоку / сверху): горизонтально 2000 / 1035, «Сити» и «Під 45» 2079 / 877
+    // размеры (сбоку / сверху): горизонтально 2000 / 1034, «Сіті» 2079 / 876 — пользователь, 28.12.2026; «Під 45» — наружная длина 1034
     [Fact]
     public void S100_at_960x2050_matches_the_confirmed_sizes()
     {
@@ -45,9 +45,9 @@ public class ArchitraveTests
         }
         Assert.Equal(79, Value(plan, "Лиштва-верхня", "D1@Ескіз1"));
         Assert.Equal(10, Value(plan, "Лиштва-верхня", "D2@Ескіз1"));
-        Assert.Equal(1035, Value(plan, "Лиштва-верхня", "D1@Основа", "Горизонтально"));
-        Assert.Equal(877, Value(plan, "Лиштва-верхня", "D1@Основа", "Сіті"));
-        Assert.Equal(877, Value(plan, "Лиштва-верхня", "D1@Основа", "Під 45"));
+        Assert.Equal(1034, Value(plan, "Лиштва-верхня", "D1@Основа", "Горизонтально"));
+        Assert.Equal(876, Value(plan, "Лиштва-верхня", "D1@Основа", "Сіті"));
+        Assert.Equal(1034, Value(plan, "Лиштва-верхня", "D1@Основа", "Під 45"));
         Assert.All(plan, d => Assert.Equal("Лиштва.SLDASM", d.Assembly));
     }
 
@@ -59,8 +59,8 @@ public class ArchitraveTests
 
         Assert.Equal(2005, Value(plan, "Лиштва-суцільна", "D1@Основа", "Горизонтально"));
         Assert.Equal(2084, Value(plan, "Лиштва-під-петлі", "D1@Основа", "Сіті"));
-        Assert.Equal(1075, Value(plan, "Лиштва-верхня", "D1@Основа", "Горизонтально"));
-        Assert.Equal(917, Value(plan, "Лиштва-верхня", "D1@Основа", "Сіті"));
+        Assert.Equal(1074, Value(plan, "Лиштва-верхня", "D1@Основа", "Горизонтально"));
+        Assert.Equal(916, Value(plan, "Лиштва-верхня", "D1@Основа", "Сіті"));
     }
 
     [Fact]
