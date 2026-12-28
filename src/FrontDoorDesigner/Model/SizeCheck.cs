@@ -5,43 +5,70 @@ using System.Text.RegularExpressions;
 
 namespace FrontDoorDesigner.Model;
 
-/// <summary>Что должна показать модель при размере двери из файла «Двері.txt» — по той же таблице типов, по которой пишет
-/// приложение (<see cref="DoorTypes"/>). Используется проверкой размеров (tools\SizeCheck): деталь открывается, в каждой её
-/// конфигурации размер сравнивается с ожидаемым.</summary>
+/// <summary>Что должна показать модель при заданном размере двери — по таблице типов (<see cref="DoorTypes"/>). Используется
+/// проверкой размеров (tools\SizeCheck): с 28.12.2026 она идёт через сборку «Дизайнер» — размер задаётся так же, как его задаёт
+/// приложение (управляющие размеры «Ширина» и «Висота»), и у деталей показанной двери размеры сравниваются с ожидаемыми
+/// (<see cref="Shown"/>). Прежний способ — каждая деталь отдельно по файлу «Двері.txt» — убран: детали с файлом не связаны.</summary>
 public static class SizeCheck
 {
-    /// <summary>Размер детали: Required — размер из строки типа (должен идти от файла уравнением); остальное (переключатели
-    /// полотна 63) проверяется, только если в детали есть уравнение.</summary>
-    public sealed record Expectation(string Dimension, double Mm, bool Required);
-
     private static readonly Regex SillInName = new(@"(\d+)\s*мм", RegexOptions.CultureInvariant);
 
-    public static string PartFile(string component) => component + ".SLDPRT";
+    private static readonly Regex SillInDesigner = new(@"поріг\s+(\d+)", RegexOptions.CultureInvariant);
 
-    /// <summary>Сборка рамы типа — в ней проверяются ошибки перестройки во всех конфигурациях.</summary>
-    public static string FrameAssembly(DoorType type) => $"Рама-{type.Door}.SLDASM";
-
-    /// <summary>Детали типа с размерами — каждая один раз.</summary>
-    public static IReadOnlyList<string> Components(DoorType type) => type.Sizes.Select(s => s.Component).Distinct().ToList();
-
-    /// <summary>Какие конфигурации детали проверять: развёртки листового металла — никогда; у общей детали с конфигурацией,
-    /// названной как дверь типа («Закривашка» → «2-ПК-63-мм»), — только её (уравнение вписано в неё одну); иначе все.</summary>
-    public static IReadOnlyList<string> ConfigurationsToCheck(DoorType type, IEnumerable<string> names)
+    /// <summary>Файл детали в нынешней модели по имени из таблицы типов. Таблица хранит прежние имена («правый оригинал» и его
+    /// левое зеркало); в модели зеркал больше нет, деталь называется как её подсборка: «Стійка-петльова-права-2-ПК-63-мм» →
+    /// «Стійка-петльова-2-ПК-63-мм», «Полотно-праве-2-ПК-63-мм» → «Полотно-2-ПК-63-мм»; у двери 100 одно полотно на все пороги —
+    /// «2-ПК-100-мм-порог-20-мм»; накладки МДФ — «Зовнішня» и «Внутрішня».</summary>
+    public static string ModelPart(string component) => component switch
     {
-        var real = names.Where(n => n.IndexOf("FLAT", StringComparison.OrdinalIgnoreCase) < 0).ToList();
-        return real.Contains(type.Door, StringComparer.Ordinal) ? new[] { type.Door } : real;
-    }
+        Door100.Leaf => "2-ПК-100-мм-порог-20-мм",
+        Door100.Outer => "Зовнішня",
+        Door100.Inner => "Внутрішня",
+        _ => component.Replace("-права-", "-", StringComparison.Ordinal).Replace("Полотно-праве-", "Полотно-", StringComparison.Ordinal),
+    };
 
-    /// <summary>Ожидаемые размеры детали в конфигурации при размере двери w × h. Высота порога — из имени конфигурации
-    /// («поріг [33 мм]» → 33; от неё зависит полотно 63), иначе 0 (на детали других типов не влияет).</summary>
-    public static IReadOnlyList<Expectation> Expected(DoorType type, int widthMm, int heightMm, string component, string configuration)
+    /// <summary>Имя размера в нынешней модели: у накладок МДФ двери 100 контур перерисован — наружная «Висота» и «Ширина» эскиза
+    /// «Контур основи», внутренняя — «D1» и «D2» эскиза «Эскиз1». Остальные размеры называются как в таблице.</summary>
+    public static string ModelDimension(string component, string dimension) => (component, dimension) switch
     {
-        int sill = SillInName.Match(configuration) is { Success: true } m ? int.Parse(m.Groups[1].Value) : 0;
-        var configs = new Dictionary<string, string>(StringComparer.Ordinal) { [component] = configuration };
-        var plan = DoorTypes.Plan(type, new SizeInput(widthMm, heightMm, sill, HingeSide.Right, 3, configs));
-        return plan.Where(d => d.Component == component)
-                   .Select(d => new Expectation(d.Dimension, d.ValueMm, type.Sizes.Any(s => s.Component == component && s.Dimension == d.Dimension)))
-                   .GroupBy(e => e.Dimension).Select(g => g.First()).ToList();
+        (Door100.Outer, "D1@Sketch 1") => "Висота@Контур основи",
+        (Door100.Outer, "D2@Sketch 1") => "Ширина@Контур основи",
+        (Door100.Inner, "D1@Sketch1") => "D1@Эскиз1",
+        (Door100.Inner, "D2@Sketch1") => "D2@Эскиз1",
+        _ => dimension,
+    };
+
+    /// <summary>Деталь, которой в показанной двери может не быть: закривашки нет при пороге 20 двери 100.</summary>
+    public static bool Optional(string component) => component == Door100.Cover;
+
+    /// <summary>Наружный габарит полотна (ширина × высота), когда отдельными размерами он не задан: у двери 100 одно полотно на
+    /// все пороги, собранное из гибов, — сверяется габарит детали. Ширина — наружная накладка − 0,5; высота — наружная накладка,
+    /// при пороге 20 / 36 на 20 мм больше. У остальных типов — null (их полотно сверяется по размерам таблицы).</summary>
+    public static (double WidthMm, double HeightMm)? LeafBox(DoorType type, string designerConfiguration, int widthMm, int heightMm) =>
+        type.Name is { Contours: 2, ProfileMm: 100 }
+            ? (widthMm - 90.5, Door100.OuterHeight(heightMm) + (SillOf(designerConfiguration) is { } sill && sill != 57 ? 20 : 0))
+            : null;
+
+    /// <summary>Высота порога из имени конфигурации «Дизайнера»: «2 ПК 100 мм · поріг 20 · 15°» → 20; в имени порога нет — null.</summary>
+    public static int? SillOf(string designerConfiguration) =>
+        SillInDesigner.Match(designerConfiguration ?? "") is { Success: true } m ? int.Parse(m.Groups[1].Value) : null;
+
+    /// <summary>Деталь полотна типа по таблице (нет полотна — null): от её конфигурации в модели зависит высота порога двери 63.</summary>
+    public static string? LeafOf(DoorType type) => type.Sizes.FirstOrDefault(s => s.Role == PartRole.Leaf)?.Component;
+
+    /// <summary>Размеры деталей двери, показанной «Дизайнером» в конфигурации designerConfiguration, при размере w × h — каждый
+    /// в той конфигурации детали, на которую ссылается сборка. Высота порога — из имени конфигурации «Дизайнера» («поріг 57»),
+    /// иначе из конфигурации полотна («поріг [33 мм]»), иначе 0; у двери 100 от порога зависит высота полотна (57 — базовая,
+    /// 20 и 36 — на 20 мм выше).</summary>
+    public static IReadOnlyList<FrameDimension> Shown(DoorType type, string designerConfiguration, int widthMm, int heightMm, string? leafConfiguration)
+    {
+        int? named = SillOf(designerConfiguration);
+        int sill = named ?? (SillInName.Match(leafConfiguration ?? "") is { Success: true } m ? int.Parse(m.Groups[1].Value) : 0);
+        var configs = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (type.Name is { Contours: 2, ProfileMm: 100 }) configs[Door100.Leaf] = $"{named ?? 57} мм";
+        var sizes = DoorTypes.Sizes(type, new SizeInput(widthMm, heightMm, sill, HingeSide.Right, 3, configs));
+        // полотно двери 100 — по габариту (LeafBox): размеров «D38» и «D43» у него больше нет
+        return LeafBox(type, designerConfiguration, widthMm, heightMm) is null ? sizes : sizes.Where(d => d.Component != LeafOf(type)).ToList();
     }
 
     /// <summary>Погонажный комплект двери 100 (обе основы — планка и брус, с их добором и телескопическим наличником): длины

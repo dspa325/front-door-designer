@@ -130,10 +130,11 @@ public static class DoorTypes
             new(PartRole.LockPost, "Стійка-замкова-2-ПК-100-мм.SLDASM", Door100.LockPost, length, s => Frame(s).HeightMm),
             new(PartRole.Leaf, leafAssembly, Door100.Leaf, "D38@Основа__", s => s.WidthMm - 90 - 0.5),
             new(PartRole.Leaf, leafAssembly, Door100.Leaf, "D43@Основа__", s => OuterH(s) + Door100.LeafRise(s.Configs) + LeafFoldMm),
-            new(PartRole.OuterOverlay, overlays, Door100.Outer, "D1@Sketch 1", OuterH),
+            // накладки при пороге 20 / 36 выше, как и полотно (по модели, 28.12.2026): наружная +20, внутренняя +35 / +20
+            new(PartRole.OuterOverlay, overlays, Door100.Outer, "D1@Sketch 1", s => OuterH(s) + Door100.LeafRise(s.Configs)),
             new(PartRole.OuterOverlay, overlays, Door100.Outer, "D2@Sketch 1", s => s.WidthMm - 90),
             new(PartRole.InnerOverlay, overlays, Door100.Inner, "D1@Sketch1", s => s.WidthMm - 125),
-            new(PartRole.InnerOverlay, overlays, Door100.Inner, "D2@Sketch1", s => Door100.InnerHeight((int)Math.Round(s.HeightMm))),
+            new(PartRole.InnerOverlay, overlays, Door100.Inner, "D2@Sketch1", s => Door100.InnerHeight((int)Math.Round(s.HeightMm)) + Door100.InnerRise(s.Configs)),
         },
         // фактическая ширина = верхняя стойка + 2 × 107 (стойки) − 74 (уши); высота — длина стоек
         (top, post) => MountingSize.S100FromFrame(top + Door100.RailOffset, post));

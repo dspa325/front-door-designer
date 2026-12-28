@@ -30,6 +30,12 @@ public static class Door100
     public static double LeafRise(IReadOnlyDictionary<string, string> configs) =>
         configs.TryGetValue(Leaf, out var leafCfg) && SillOfLeaf.Match(leafCfg) is { Success: true } m && m.Groups[1].Value != "57" ? 20 : 0;
 
+    /// <summary>Внутренняя накладка МДФ при пороге 36 — на 20 мм выше, при пороге 20 — на 35 мм выше, чем при 57 (по модели,
+    /// 28.12.2026: «Припуск висоти» детали «Внутрішня» — 115 / 95 / 80, при высоте 2050 — 110 / 90 / 75): по конфигурации полотна.</summary>
+    public static double InnerRise(IReadOnlyDictionary<string, string> configs) =>
+        configs.TryGetValue(Leaf, out var leafCfg) && SillOfLeaf.Match(leafCfg) is { Success: true } m
+            ? m.Groups[1].Value switch { "36" => 20, "20" => 35, _ => 0 } : 0;
+
     /// <summary>На сколько верх и порог короче фактической рамы — по таблице производства (просвет W − 138 = фактическая − 140), одно
     /// правило во всех конфигурациях деталей (пользователь, 29.11.2026: «серия 100 должна работать по таблице. Меняется высота полотна
     /// от конфигурации»; разницы по конфигурациям, снятые с модели при 930 × 2050, были остатками прежних дверей).</summary>

@@ -1,13 +1,19 @@
-// Проверка размеров всех серий: модель меняет размер по файлу «Двері.txt» так, как считает приложение (таблица типов DoorTypes).
-// Для каждого размера двери файл переписывается, каждая деталь с размерами открывается только для чтения, во всех конфигурациях
-// размеры сравниваются с ожидаемыми, затем сборки рам перестраиваются во всех конфигурациях — ошибок быть не должно.
-// Модель не сохраняется; файл «Двері.txt» в конце возвращается как был (и при ошибке, и по Ctrl+C).
+// Проверка размеров через сборку «Дизайнер» — так же, как размер двери задаёт приложение (SolidWorksService.ApplyDoorSizeAsync).
+// Для каждого типа двери (конфигурации «Дизайнера») и каждого размера: в управляющие размеры «Ширина» и «Висота» эскиза
+// «Керування розмірами» всех открытых документов модели пишется размер двери, сборка перестраивается, затем:
+//   — в сборке не должно быть ошибок («Что неверно»), все документы должны показывать один и тот же размер двери;
+//   — размеры деталей показанной двери сравниваются с таблицей типов (DoorTypes), наличник — с правилом Architrave,
+//     погонажный комплект — с MouldingKit. Каждый размер читается в той конфигурации детали, на которую ссылается сборка.
+// Модель не сохраняется: в конце все документы закрываются без сохранения.
+// До 28.12.2026 проверка открывала каждую деталь отдельно и меняла размер файлом «Двері.txt» — детали с файлом больше не связаны.
 //
 // Запуск (SolidWorks запущен, документов в нём не открыто):
-//   dotnet run --project tools\SizeCheck                          все серии, набор размеров по умолчанию (≈ 20–30 мин)
-//   dotnet run --project tools\SizeCheck -- --current             только текущие числа файла; файл не трогается (≈ 3 мин)
-//   dotnet run --project tools\SizeCheck -- --sizes 960x2050,760x1900 --type "2 ПК 90 мм" --no-frames --out отчёт.txt
-//   --root <папка модели>  по умолчанию — папка с «Двері.txt» выше папки программы (X:\[Solidworks])
+//   dotnet run --project tools\SizeCheck                          все типы, набор размеров по умолчанию (долго: ~1 мин на размер типа)
+//   dotnet run --project tools\SizeCheck -- --current             только размер, который сейчас стоит в модели; ничего не пишется
+//   dotnet run --project tools\SizeCheck -- --sizes 960x2050,860x2020 --type "2 ПК 100 мм" --out отчёт.txt
+//   --type   имя типа («2 ПК 100 мм» — все его пороги) или конфигурация «Дизайнера» целиком («2 ПК 100 мм · поріг 57»)
+//   --root <папка модели>  по умолчанию — папка с «Дизайнер.SLDASM» выше папки программы (X:\[Solidworks])
+//   --pid <номер процесса SLDWORKS>  если SolidWorks запущено несколько
 // Код возврата: 0 — всё совпало, 1 — есть расхождения или ошибки, 2 — проверку выполнить не удалось.
 using System.Diagnostics;
 using System.Globalization;
@@ -18,38 +24,35 @@ using FrontDoorDesigner.Model;
 using SolidWorks.Interop.sldworks;
 using File = System.IO.File;
 using Path = System.IO.Path;
-using Directory = System.IO.Directory;
 using DirectoryInfo = System.IO.DirectoryInfo;
-using SearchOption = System.IO.SearchOption;
 
 Console.OutputEncoding = Encoding.UTF8;
 string? Arg(string name) { int i = Array.IndexOf(args, name); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; }
-bool current = args.Contains("--current"), noFrames = args.Contains("--no-frames");
+bool current = args.Contains("--current");
 string? outFile = Arg("--out"), typeFilter = Arg("--type");
 
 string? root = Arg("--root") ?? FindRoot(AppContext.BaseDirectory);
-if (root is null || !File.Exists(Path.Combine(root, DoorVariables.FileName)))
+if (root is null || !File.Exists(Path.Combine(root, FrameSide.TypesAssembly)))
 {
-    Console.WriteLine($"Не найден файл «{DoorVariables.FileName}». Укажите папку модели: --root <папка>.");
+    Console.WriteLine($"Не найдена сборка «{FrameSide.TypesAssembly}». Укажите папку модели: --root <папка>.");
     return 2;
 }
 root = Path.GetFullPath(root).TrimEnd('\\');
-string varsFile = Path.Combine(root, DoorVariables.FileName);
-string originalVars = File.ReadAllText(varsFile);
-if (DoorVariables.Parse(originalVars) is not { } nowVars)
+string topPath = Path.Combine(root, FrameSide.TypesAssembly);
+
+IReadOnlyList<(int Width, int Height)>? asked = Arg("--sizes") is { } sizesText ? SizeCheck.ParseSizes(sizesText) : null;
+if (Arg("--sizes") is not null && asked is null) { Console.WriteLine("Размеры не прочитаны: пример --sizes 960x2050,760x1900"); return 2; }
+
+var running = Process.GetProcessesByName("SLDWORKS");
+Process? process = Arg("--pid") is { } pidText && int.TryParse(pidText, out int pid) ? running.FirstOrDefault(p => p.Id == pid)
+    : running.Length == 1 ? running[0] : null;
+if (process is null)
 {
-    Console.WriteLine($"В «{varsFile}» не прочитаны «{DoorVariables.Width}» и «{DoorVariables.Height}».");
+    Console.WriteLine(running.Length == 0 ? "SolidWorks не запущен."
+        : $"Запущено несколько SolidWorks ({string.Join(", ", running.Select(p => p.Id))}) — укажите нужный: --pid <номер>.");
     return 2;
 }
-
-var types = DoorTypes.All.Where(t => typeFilter is null || t.Configuration == typeFilter).ToList();
-if (types.Count == 0) { Console.WriteLine($"Тип «{typeFilter}» не найден. Есть: {string.Join(", ", DoorTypes.All.Select(t => t.Configuration))}."); return 2; }
-IReadOnlyList<(int Width, int Height)> sizes = current ? [((int)nowVars.WidthMm, (int)nowVars.HeightMm)]
-    : Arg("--sizes") is { } sizesText ? SizeCheck.ParseSizes(sizesText) ?? [] : SizeCheck.DefaultSizes(types);
-if (sizes.Count == 0) { Console.WriteLine("Размеры не прочитаны: пример --sizes 960x2050,760x1900"); return 2; }
-
-var process = Process.GetProcessesByName("SLDWORKS").FirstOrDefault();
-if (process is null || FromRot(process.Id) is not ISldWorks app) { Console.WriteLine("SolidWorks не запущен (или не отвечает)."); return 2; }
+if (FromRot(process.Id) is not ISldWorks app) { Console.WriteLine("SolidWorks не отвечает."); return 2; }
 if (((object[]?)app.GetDocuments())?.Length > 0)
 {
     Console.WriteLine("В SolidWorks открыты документы. Закройте их (с сохранением, если нужно) и повторите: проверка открывает модель сама.");
@@ -58,56 +61,199 @@ if (((object[]?)app.GetDocuments())?.Length > 0)
 
 var report = new StringBuilder();
 void Say(string line) { Console.WriteLine(line); report.AppendLine(line); }
-bool restored = current;
-void Restore()
-{
-    if (restored) return;
-    restored = true;
-    File.WriteAllText(varsFile, originalVars, new UTF8Encoding(true));
-}
-Console.CancelKeyPress += (_, _) => Restore();
-AppDomain.CurrentDomain.ProcessExit += (_, _) => Restore();
+void CloseAll() { try { app.CloseAllDocuments(true); } catch (COMException) { } }   // true — и несохранённые: без сохранения
 // сторож: SolidWorks держит диалог дольше 20 с — проверка останавливается (иначе прогон висит, пока никто не нажмёт)
 var watchdog = new Thread(() => Watch(process.Id, () =>
 {
     Say("ОСТАНОВЛЕНО: SolidWorks держит диалог дольше 20 с. Закройте его в SolidWorks.");
-    Restore();
     if (outFile is not null) File.WriteAllText(outFile, report.ToString(), new UTF8Encoding(true));
     System.Environment.Exit(2);
 })) { IsBackground = true };
 watchdog.Start();
 
-Say($"Модель: {root}; файл: {varsFile} (сейчас {nowVars.WidthMm:0}×{nowVars.HeightMm:0})");
-Say($"Типы: {string.Join(", ", types.Select(t => t.Configuration))}; размеры: {string.Join(", ", sizes.Select(s => $"{s.Width}×{s.Height}"))}");
+// габарит полотна сверяется с допуском: гибы дают сотые доли миллиметра
+const double LeafBoxTolerance = 0.1;
 int failures = 0, checkedValues = 0;
-var paths = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
-string? PathOf(string file)
-{
-    if (!paths.TryGetValue(file, out var p))
-        paths[file] = p = Directory.EnumerateFiles(root, file, SearchOption.AllDirectories)
-            // временные файлы SolidWorks, папки-копии («_демо-…») и папка приложения — не модель
-            .Where(x => !x.Contains("\\~$") && !x.Contains("\\_") && !x.Contains("\\Front Door Designer\\")).OrderBy(x => x.Length).FirstOrDefault();
-    return p;
-}
 var started = Stopwatch.StartNew();
 try
 {
-    foreach (var size in sizes)
+    int openErrors = 0, openWarnings = 0;
+    var top = (ModelDoc2?)app.OpenDoc6(topPath, 2, 1, "", ref openErrors, ref openWarnings);   // 2 — сборка, 1 — без диалогов
+    if (top is null) { Console.WriteLine($"«{topPath}» не открылась (код {openErrors})."); return 2; }
+    app.ActivateDoc3(top.GetTitle(), false, 2, ref openErrors);   // 2 — не перестраивать при активации
+    var assembly = (AssemblyDoc)top;
+    assembly.ResolveAllLightWeightComponents(false);
+
+    var doors = ((string[])top.GetConfigurationNames())
+        .Select(c => (Configuration: c, Type: DoorTypes.Of(c)))
+        .Where(d => d.Type is not null && (typeFilter is null || d.Configuration == typeFilter || d.Type.Configuration == typeFilter))
+        .Select(d => (d.Configuration, Type: d.Type!)).ToList();
+    if (doors.Count == 0)
     {
-        var fitting = types.Where(t => SizeCheck.Fits(t, size)).ToList();
+        Console.WriteLine($"Тип «{typeFilter}» не найден. Конфигурации «Дизайнера»: {string.Join(", ", (string[])top.GetConfigurationNames())}.");
+        return 2;
+    }
+    var modelSize = ReadSize();
+    IReadOnlyList<(int Width, int Height)> sizes = current
+        ? modelSize is { } now ? [((int)Math.Round(now.Width), (int)Math.Round(now.Height))] : []
+        : asked ?? SizeCheck.DefaultSizes(doors.Select(d => d.Type).Distinct());
+    if (sizes.Count == 0) { Console.WriteLine($"В модели нет управляющих размеров «{DoorVariables.Width}» и «{DoorVariables.Height}»."); return 2; }
+
+    Say($"Модель: {root}" + (modelSize is { } m0 ? $" (сейчас {Mm(m0.Width)}×{Mm(m0.Height)})" : ""));
+    Say($"Двери: {string.Join(", ", doors.Select(d => d.Configuration))}; размеры: {string.Join(", ", sizes.Select(s => $"{s.Width}×{s.Height}"))}");
+
+    foreach (var (configuration, type) in doors)
+    {
+        var fitting = sizes.Where(s => current || SizeCheck.Fits(type, s)).ToList();
         if (fitting.Count == 0) continue;
-        Say($"=== {size.Width}×{size.Height}");
-        foreach (var type in fitting)
+        if (ActiveConfiguration(top) != configuration && !top.ShowConfiguration2(configuration))
         {
-            // серия — своя у каждого типа: по ней общая лиштва выбирает правило
-            if (!current) File.WriteAllText(varsFile, new DoorVariables(size.Width, size.Height, type.Name.ProfileMm).Format(), new UTF8Encoding(true));
-            foreach (string component in SizeCheck.Components(type))
-                CheckPart(type, component, size);
-            if (!noFrames) CheckFrame(type);
-            CheckKit(type, size);
-            // лиштва при --current — только для серии, что стоит в файле
-            if (!current || nowVars.SeriesMm == type.Name.ProfileMm) CheckArchitrave(type, size);
+            Say($"=== {configuration}"); Say("  СБОЙ: конфигурация «Дизайнера» не показалась"); failures++;
+            continue;
         }
+        foreach (var size in fitting)
+        {
+            Say($"=== {configuration} · {size.Width}×{size.Height}");
+            if (!current && Apply(size) is { } refused) { Say($"  СБОЙ запись размера: {refused}"); failures++; continue; }
+            top.ForceRebuild3(false);
+            CheckDoor(configuration, type, size);
+        }
+    }
+
+    // ---- что проверяется у одной двери одного размера
+    void CheckDoor(string configuration, DoorType type, (int Width, int Height) size)
+    {
+        if (Errors(top) is { Length: > 0 } wrong) { Say($"  СБОЙ ошибки в сборке: {wrong}"); failures++; }
+        else Say("  OK   сборка без ошибок");
+
+        if (ReadSize() is not { } read) { Say("  СБОЙ размер двери: управляющих размеров нет"); failures++; }
+        else if (Math.Abs(read.Width - size.Width) >= 0.01 || Math.Abs(read.Height - size.Height) >= 0.01 || read.Disagree > 0)
+        {
+            Say($"  СБОЙ размер двери: модель показывает {Mm(read.Width)}×{Mm(read.Height)}" +
+                (read.Disagree > 0 ? $", другой размер — в {read.Disagree} документах" : ""));
+            failures++;
+        }
+        else Say($"  OK   размер двери один во всех документах ({read.Agree})");
+
+        var shown = ShownParts();
+        string? leafConfiguration = SizeCheck.LeafOf(type) is { } leaf && shown.TryGetValue(SizeCheck.ModelPart(leaf), out var leaves)
+            ? leaves[0].ReferencedConfiguration : null;
+        Compare("детали двери", SizeCheck.Shown(type, configuration, size.Width, size.Height, leafConfiguration), shown, required: true);
+        if (SizeCheck.LeafBox(type, configuration, size.Width, size.Height) is { } box && SizeCheck.LeafOf(type) is { } leafPart) CheckLeafBox(SizeCheck.ModelPart(leafPart), box, shown);
+        Compare("наличник", SizeCheck.Architrave(type, size.Width, size.Height), shown, required: false);
+        Compare("погонажный комплект", SizeCheck.Kit(type, size.Width, size.Height), shown, required: false);
+    }
+
+    // полотно без размеров наружного контура (дверь 100): габарит детали в её осях — высота, ширина, толщина по убыванию
+    void CheckLeafBox(string file, (double WidthMm, double HeightMm) want, Dictionary<string, List<Component2>> shown)
+    {
+        if (!shown.TryGetValue(file, out var leaves)) { Say($"  СБОЙ полотно: {file} — детали нет в показанной двери"); failures++; return; }
+        string cfg = leaves[0].ReferencedConfiguration;
+        if (leaves[0].GetModelDoc2() is not ModelDoc2 doc || !InConfiguration(doc, cfg)) { Say($"  СБОЙ полотно: {file} [{cfg}] не открылось"); failures++; return; }
+        if (((PartDoc)doc).GetPartBox(true) is not double[] { Length: 6 } b) { Say($"  СБОЙ полотно: {file} — габарит не прочитан"); failures++; return; }
+        var extents = new[] { b[3] - b[0], b[4] - b[1], b[5] - b[2] }.Select(v => Math.Round(v * 1000, 3)).OrderByDescending(v => v).ToArray();
+        checkedValues += 2;
+        bool ok = Math.Abs(extents[0] - want.HeightMm) < LeafBoxTolerance && Math.Abs(extents[1] - want.WidthMm) < LeafBoxTolerance;
+        if (ok) Say($"  OK   полотно: габарит {Mm(extents[1])} × {Mm(extents[0])}");
+        else { Say($"  СБОЙ полотно: {file} [{cfg}] габарит {Mm(extents[1])} × {Mm(extents[0])}, по таблице {Mm(want.WidthMm)} × {Mm(want.HeightMm)}"); failures++; }
+    }
+
+    // размеры плана — у показанных деталей, каждый в конфигурации, на которую ссылается сборка. required — детали должны
+    // быть показаны (детали двери); иначе деталь, которой сейчас нет на экране (наличник «Без лиштви»), пропускается
+    void Compare(string group, IReadOnlyList<FrameDimension> plan, Dictionary<string, List<Component2>> shown, bool required)
+    {
+        if (plan.Count == 0) return;
+        var problems = new List<string>();
+        int values = 0, skipped = 0;
+        foreach (var part in plan.GroupBy(d => d.Component))
+        {
+            string file = SizeCheck.ModelPart(part.Key);
+            if (!shown.TryGetValue(file, out var components))
+            {
+                if (required && !SizeCheck.Optional(part.Key)) problems.Add($"{file}: детали нет в показанной двери"); else skipped++;
+                continue;
+            }
+            foreach (var component in components.GroupBy(c => c.ReferencedConfiguration).Select(g => g.First()))
+            {
+                string cfg = component.ReferencedConfiguration;
+                if (component.GetModelDoc2() is not ModelDoc2 doc) { problems.Add($"{file}: деталь не загружена"); continue; }
+                // размер читается в активной конфигурации детали: в неактивной SolidWorks отдаёт размер под уравнением нулём
+                if (!InConfiguration(doc, cfg)) { problems.Add($"{file}: конфигурация «{cfg}» не показалась"); continue; }
+                foreach (var want in part.Where(d => d.Configuration is null || d.Configuration == FrameDimension.Shown || d.Configuration == cfg))
+                {
+                    string name = SizeCheck.ModelDimension(part.Key, want.Dimension);
+                    if ((object)doc.Parameter(name) is not Dimension dim) { problems.Add($"{file}: размера {name} нет"); continue; }
+                    double got = Math.Round(dim.SystemValue * 1000, 3);
+                    values++;
+                    if (Math.Abs(got - want.ValueMm) >= 0.01) problems.Add($"{file} [{cfg}] {name} = {Mm(got)}, по таблице {Mm(want.ValueMm)}");
+                }
+                if (Errors(doc) is { Length: > 0 } partErrors) problems.Add($"{file} [{cfg}] ошибки перестройки: {partErrors}");
+            }
+        }
+        checkedValues += values;
+        if (problems.Count > 0) { failures += problems.Count; foreach (string p in problems.Distinct()) Say($"  СБОЙ {group}: {p}"); }
+        if (values > 0 && problems.Count == 0) Say($"  OK   {group}: {values} значений");
+        else if (values > 0) Say($"       {group}: проверено значений {values}");
+        if (values == 0 && problems.Count == 0) Say($"  —    {group}: не показан — пропущен");
+        else if (skipped > 0) Say($"       {group}: не показано деталей — {skipped}");
+    }
+
+    // показанные (не погашенные) детали сборки по имени файла без расширения
+    Dictionary<string, List<Component2>> ShownParts()
+    {
+        var map = new Dictionary<string, List<Component2>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var component in ((object[]?)assembly.GetComponents(false) ?? []).Cast<Component2>())
+        {
+            if (component.GetSuppression2() == 0) continue;   // 0 — погашен
+            string path = component.GetPathName() ?? "";
+            if (!path.EndsWith(".SLDPRT", StringComparison.OrdinalIgnoreCase)) continue;
+            string key = Path.GetFileNameWithoutExtension(path);
+            if (!map.TryGetValue(key, out var list)) map[key] = list = [];
+            list.Add(component);
+        }
+        return map;
+    }
+
+    // документы папки модели с управляющими размерами
+    IEnumerable<(ModelDoc2 Doc, Dimension Width, Dimension Height)> Sized()
+    {
+        foreach (var doc in (((object[]?)app.GetDocuments()) ?? []).Cast<ModelDoc2>())
+        {
+            if (!(doc.GetPathName() ?? "").StartsWith(root, StringComparison.OrdinalIgnoreCase)) continue;
+            if ((object)doc.Parameter($"{DoorVariables.Width}@{DoorVariables.Sketch}") is Dimension w &&
+                (object)doc.Parameter($"{DoorVariables.Height}@{DoorVariables.Sketch}") is Dimension h) yield return (doc, w, h);
+        }
+    }
+
+    // размер двери по модели: пара, которую называет большинство документов; Disagree — сколько называют другую
+    (double Width, double Height, int Agree, int Disagree)? ReadSize()
+    {
+        var seen = new Dictionary<(double, double), int>();
+        foreach (var (_, w, h) in Sized())
+        {
+            var key = (Math.Round(w.SystemValue * 1000, 3), Math.Round(h.SystemValue * 1000, 3));
+            seen[key] = seen.GetValueOrDefault(key) + 1;
+        }
+        if (seen.Count == 0) return null;
+        var best = seen.OrderByDescending(p => p.Value).First();
+        return (best.Key.Item1, best.Key.Item2, best.Value, seen.Values.Sum() - best.Value);
+    }
+
+    // размер двери — как пишет приложение: «Ширина» и «Висота» во всех документах, во всех конфигурациях; null — записано
+    string? Apply((int Width, int Height) size)
+    {
+        int documents = 0;
+        foreach (var (doc, w, h) in Sized())
+        {
+            documents++;
+            foreach (var (dim, name, value) in new[] { (w, DoorVariables.Width, size.Width), (h, DoorVariables.Height, size.Height) })
+            {
+                if (Math.Abs(dim.SystemValue * 1000 - value) < 0.0005) continue;
+                int status = dim.SetSystemValue3(value / 1000.0, 2, null);   // 2 — во всех конфигурациях; 0 — успех
+                if (status != 0) return $"SolidWorks не принял {name} = {value} в «{doc.GetTitle()}» (код {status})";
+            }
+        }
+        return documents == 0 ? "в открытых документах нет управляющих размеров" : null;
     }
 }
 catch (COMException ex)
@@ -117,192 +263,20 @@ catch (COMException ex)
 }
 finally
 {
-    Restore();
-    foreach (var d in Docs()) try { app.CloseDoc(d.GetPathName()); } catch (COMException) { }
+    CloseAll();
 }
-Say(failures == 0 ? $"ИТОГ: все {checkedValues} значений совпали с таблицей типов, сборки рам без ошибок ({started.Elapsed:mm\\:ss})"
+Say(failures == 0 ? $"ИТОГ: все {checkedValues} значений совпали с таблицей, сборка без ошибок ({started.Elapsed:mm\\:ss})"
                   : $"ИТОГ: расхождений и ошибок — {failures}, проверено значений {checkedValues} ({started.Elapsed:mm\\:ss})");
 if (outFile is not null) File.WriteAllText(outFile, report.ToString(), new UTF8Encoding(true));
 return failures == 0 ? 0 : 1;
 
-void CheckPart(DoorType type, string component, (int Width, int Height) size)
-{
-    string file = SizeCheck.PartFile(component);
-    string label = $"{type.Configuration} · {component}";
-    if (PathOf(file) is not { } path) { Say($"  СБОЙ {label}: файла {file} нет в модели"); failures++; return; }
-    var doc = Open(path, 1);
-    if (doc is null) { Say($"  СБОЙ {label}: не открылся"); failures++; return; }
-    var problems = new List<string>();
-    try
-    {
-        var eq = (EquationMgr)doc.GetEquationMgr();
-        string linked = eq.LinkToFile ? eq.FilePath ?? "" : "";
-        if (linked.Length == 0) problems.Add("уравнения не связаны с файлом");
-        else if (!string.Equals(Path.GetFullPath(linked), varsFile, StringComparison.OrdinalIgnoreCase)) problems.Add($"связан с другим файлом: {linked}");
-        // ручной порядок решения уравнений даёт предупреждение на папке «Рівняння» (порог 100, 29.11.2026) — ошибки перестройки его не видят
-        if (!eq.AutomaticSolveOrder) problems.Add("выключен автоматический порядок решения уравнений");
-        var driven = Enumerable.Range(0, eq.GetCount()).Where(i => !eq.get_GlobalVariable(i))
-            .Select(i => DoorVariables.LeftSide(eq.get_Equation(i) ?? "")).OfType<string>().ToHashSet(StringComparer.Ordinal);
-        eq.UpdateValuesFromExternalEquationFile();
-        foreach (string cfg in SizeCheck.ConfigurationsToCheck(type, (string[])doc.GetConfigurationNames()))
-        {
-            if (((Configuration)doc.GetActiveConfiguration()).Name != cfg) doc.ShowConfiguration2(cfg);
-            doc.ForceRebuild3(false);
-            foreach (var want in SizeCheck.Expected(type, size.Width, size.Height, component, cfg))
-            {
-                if (!driven.Contains(want.Dimension))
-                {
-                    if (want.Required) problems.Add($"{want.Dimension}: не под уравнением");
-                    continue;
-                }
-                if (doc.Parameter(want.Dimension) is not Dimension dim) { problems.Add($"{want.Dimension}: размера нет"); continue; }
-                double got = Math.Round(dim.SystemValue * 1000, 3);
-                checkedValues++;
-                if (Math.Abs(got - want.Mm) >= 0.01) problems.Add($"[{cfg}] {want.Dimension} = {Mm(got)}, по таблице {Mm(want.Mm)}");
-            }
-            if (Errors(doc) is { Length: > 0 } errors) problems.Add($"[{cfg}] ошибки перестройки: {errors}");
-            if (EquationWarning(doc)) problems.Add($"[{cfg}] предупреждение на уравнениях");
-        }
-    }
-    finally { app.CloseDoc(path); }
-    problems = problems.Distinct().ToList();
-    if (problems.Count > 0) { failures++; Say($"  СБОЙ {label}: {string.Join("; ", problems)}"); }
-    else Say($"  OK   {label}");
-}
+static string ActiveConfiguration(ModelDoc2 doc) => ((Configuration)doc.GetActiveConfiguration()).Name;
 
-// лиштва (общая для 63 и 100, правило — по «Серія» из файла): длины в каждом виде, сечение во всех конфигурациях
-void CheckArchitrave(DoorType type, (int Width, int Height) size)
-{
-    var plan = SizeCheck.Architrave(type, size.Width, size.Height);
-    foreach (var part in plan.GroupBy(d => d.Component))
-    {
-        string label = $"{type.Configuration} · лиштва · {part.Key}";
-        if (PathOf(SizeCheck.PartFile(part.Key)) is not { } path) { Say($"  СБОЙ {label}: файла нет в модели"); failures++; continue; }
-        var doc = Open(path, 1);
-        if (doc is null) { Say($"  СБОЙ {label}: не открылся"); failures++; continue; }
-        var problems = new List<string>();
-        try
-        {
-            var eq = (EquationMgr)doc.GetEquationMgr();
-            if (!eq.LinkToFile || !string.Equals(Path.GetFullPath(eq.FilePath ?? ""), varsFile, StringComparison.OrdinalIgnoreCase))
-                problems.Add("уравнения не связаны с файлом переменных");
-            if (!eq.AutomaticSolveOrder) problems.Add("выключен автоматический порядок решения уравнений");
-            eq.UpdateValuesFromExternalEquationFile();
-            var styles = part.Where(d => d.Configuration is not null).Select(d => d.Configuration!).Distinct().ToList();
-            foreach (string cfg in styles)
-            {
-                if (((Configuration)doc.GetActiveConfiguration()).Name != cfg && !doc.ShowConfiguration2(cfg)) { problems.Add($"нет вида «{cfg}»"); continue; }
-                doc.ForceRebuild3(false);
-                foreach (var want in part.Where(d => d.Configuration is null || d.Configuration == cfg))
-                {
-                    if (doc.Parameter(want.Dimension) is not Dimension dim) { problems.Add($"{want.Dimension}: размера нет"); continue; }
-                    double got = Math.Round(dim.SystemValue * 1000, 3);
-                    checkedValues++;
-                    if (Math.Abs(got - want.ValueMm) >= 0.01) problems.Add($"[{cfg}] {want.Dimension} = {Mm(got)}, по правилу {Mm(want.ValueMm)}");
-                }
-                if (Errors(doc) is { Length: > 0 } errors) problems.Add($"[{cfg}] ошибки перестройки: {errors}");
-                if (EquationWarning(doc)) problems.Add($"[{cfg}] предупреждение на уравнениях");
-            }
-        }
-        finally { app.CloseDoc(path); }
-        if (problems.Count > 0) { failures++; Say($"  СБОЙ {label}: {string.Join("; ", problems.Distinct())}"); }
-        else Say($"  OK   {label}");
-    }
-}
+// деталь — в названной конфигурации (уже активная: ShowConfiguration2 возвращает false)
+static bool InConfiguration(ModelDoc2 doc, string configuration) =>
+    ActiveConfiguration(doc) == configuration || (doc.ShowConfiguration2(configuration) && ActiveConfiguration(doc) == configuration);
 
-// погонажный комплект двери 100: каждая деталь — в конфигурациях обеих основ; затем сборка комплекта в обеих конфигурациях
-void CheckKit(DoorType type, (int Width, int Height) size)
-{
-    var plan = SizeCheck.Kit(type, size.Width, size.Height);
-    foreach (var part in plan.GroupBy(d => d.Component))
-    {
-        string label = $"{type.Configuration} · комплект · {part.Key}";
-        if (PathOf(SizeCheck.PartFile(part.Key)) is not { } path) { Say($"  СБОЙ {label}: файла нет в модели"); failures++; continue; }
-        var doc = Open(path, 1);
-        if (doc is null) { Say($"  СБОЙ {label}: не открылся"); failures++; continue; }
-        var problems = new List<string>();
-        try
-        {
-            var eq = (EquationMgr)doc.GetEquationMgr();
-            if (!eq.LinkToFile || !string.Equals(Path.GetFullPath(eq.FilePath ?? ""), varsFile, StringComparison.OrdinalIgnoreCase))
-                problems.Add("уравнения не связаны с файлом переменных");
-            if (!eq.AutomaticSolveOrder) problems.Add("выключен автоматический порядок решения уравнений");
-            eq.UpdateValuesFromExternalEquationFile();
-            foreach (var want in part)
-            {
-                if (((Configuration)doc.GetActiveConfiguration()).Name != want.Configuration && !doc.ShowConfiguration2(want.Configuration))
-                {
-                    problems.Add($"нет конфигурации «{want.Configuration}»");
-                    continue;
-                }
-                doc.ForceRebuild3(false);
-                if (doc.Parameter(want.Dimension) is not Dimension dim) { problems.Add($"{want.Dimension}: размера нет"); continue; }
-                double got = Math.Round(dim.SystemValue * 1000, 3);
-                checkedValues++;
-                if (Math.Abs(got - want.ValueMm) >= 0.01) problems.Add($"[{want.Configuration}] {want.Dimension} = {Mm(got)}, по правилу {Mm(want.ValueMm)}");
-                if (Errors(doc) is { Length: > 0 } errors) problems.Add($"[{want.Configuration}] ошибки перестройки: {errors}");
-                if (EquationWarning(doc)) problems.Add($"[{want.Configuration}] предупреждение на уравнениях");
-            }
-        }
-        finally { app.CloseDoc(path); }
-        if (problems.Count > 0) { failures++; Say($"  СБОЙ {label}: {string.Join("; ", problems.Distinct())}"); }
-        else Say($"  OK   {label}");
-    }
-    if (plan.Count == 0 || noFrames) return;
-    string kitLabel = $"{type.Configuration} · сборка {MouldingKit.Component}";
-    if (PathOf(MouldingKit.Component + ".SLDASM") is not { } kitPath) { Say($"  СБОЙ {kitLabel}: файла нет в модели"); failures++; return; }
-    var kit = Open(kitPath, 2);
-    if (kit is null) { Say($"  СБОЙ {kitLabel}: не открылась"); failures++; return; }
-    var kitProblems = new List<string>();
-    try
-    {
-        foreach (var p in Docs().Where(d => d.GetType() == 1)) ((EquationMgr)p.GetEquationMgr()).UpdateValuesFromExternalEquationFile();
-        foreach (string cfg in new[] { MouldingKit.StripConfiguration, MouldingKit.BrusConfiguration })
-        {
-            // уже активная конфигурация: ShowConfiguration2 возвращает false
-            if (((Configuration)kit.GetActiveConfiguration()).Name != cfg && !kit.ShowConfiguration2(cfg)) { kitProblems.Add($"нет конфигурации «{cfg}»"); continue; }
-            kit.ForceRebuild3(false);
-            if (Errors(kit) is { Length: > 0 } errors) kitProblems.Add($"[{cfg}] {errors}");
-        }
-    }
-    finally { foreach (var d in Docs()) try { app.CloseDoc(d.GetPathName()); } catch (COMException) { } }
-    if (kitProblems.Count > 0) { failures++; Say($"  СБОЙ {kitLabel}: ошибки перестройки {string.Join("; ", kitProblems)}"); }
-    else Say($"  OK   {kitLabel}");
-}
-
-void CheckFrame(DoorType type)
-{
-    string label = $"{type.Configuration} · сборка {Path.GetFileNameWithoutExtension(SizeCheck.FrameAssembly(type))}";
-    if (PathOf(SizeCheck.FrameAssembly(type)) is not { } path) { Say($"  СБОЙ {label}: файла нет в модели"); failures++; return; }
-    var doc = Open(path, 2);
-    if (doc is null) { Say($"  СБОЙ {label}: не открылась"); failures++; return; }
-    var problems = new List<string>();
-    try
-    {
-        // детали в памяти перечитывают файл: сборка открыта после записи нового размера
-        foreach (var part in Docs().Where(d => d.GetType() == 1)) ((EquationMgr)part.GetEquationMgr()).UpdateValuesFromExternalEquationFile();
-        foreach (string cfg in (string[])doc.GetConfigurationNames())
-        {
-            if (((Configuration)doc.GetActiveConfiguration()).Name != cfg) doc.ShowConfiguration2(cfg);
-            doc.ForceRebuild3(false);
-            if (Errors(doc) is { Length: > 0 } errors) problems.Add($"[{cfg}] {errors}");
-        }
-    }
-    finally { foreach (var d in Docs()) try { app.CloseDoc(d.GetPathName()); } catch (COMException) { } }
-    if (problems.Count > 0) { failures++; Say($"  СБОЙ {label}: ошибки перестройки {string.Join("; ", problems)}"); }
-    else Say($"  OK   {label}");
-}
-
-ModelDoc2? Open(string path, int docType)
-{
-    int errors = 0, warnings = 0;
-    app.DocumentVisible(false, docType);
-    try { return (ModelDoc2?)app.OpenDoc6(path, docType, 1 | 2, "", ref errors, ref warnings); }   // 1 — без диалогов, 2 — только чтение
-    finally { app.DocumentVisible(true, docType); }
-}
-
-List<ModelDoc2> Docs() => (((object[]?)app.GetDocuments()) ?? []).Cast<ModelDoc2>().ToList();
-
+// элементы с ошибками (предупреждения не считаются) — «Что неверно»
 static string Errors(ModelDoc2 doc)
 {
     doc.Extension.GetWhatsWrong(out object features, out object _, out object warnings);
@@ -312,20 +286,12 @@ static string Errors(ModelDoc2 doc)
                                  .Where(x => !x.Warn).Select(x => x.Name));
 }
 
-// папка «Рівняння» с ошибкой или предупреждением (сами размеры при этом могут быть верными)
-static bool EquationWarning(ModelDoc2 doc)
-{
-    for (var f = (Feature?)doc.FirstFeature(); f is not null; f = (Feature?)f.GetNextFeature())
-        if (f.GetTypeName2() == "EqnFolder") return f.GetErrorCode2(out bool _) != 0;
-    return false;
-}
-
 static string Mm(double v) => v.ToString("0.###", CultureInfo.InvariantCulture);
 
 static string? FindRoot(string start)
 {
     for (var dir = new DirectoryInfo(start); dir is not null; dir = dir.Parent)
-        if (File.Exists(Path.Combine(dir.FullName, DoorVariables.FileName))) return dir.FullName;
+        if (File.Exists(Path.Combine(dir.FullName, FrameSide.TypesAssembly))) return dir.FullName;
     return null;
 }
 
