@@ -23,7 +23,7 @@ public class SizeCheckTests
     public void Leaf_100_is_checked_by_its_box_and_follows_the_sill()
     {
         var at57 = SizeCheck.LeafBox(T("2 ПК 100 мм"), "2 ПК 100 мм · поріг 57", 960, 2050)!.Value;
-        Assert.Equal((869.5, 1975), at57);
+        Assert.Equal((870, 1975), at57);   // пользователь, 28.12.2026: «870, как в модели»
         Assert.Equal(at57.HeightMm + 20, SizeCheck.LeafBox(T("2 ПК 100 мм"), "2 ПК 100 мм · поріг 36", 960, 2050)!.Value.HeightMm);
         Assert.Equal(at57.HeightMm + 20, SizeCheck.LeafBox(T("2 ПК 100 мм"), "2 ПК 100 мм · поріг 20 · 15°", 960, 2050)!.Value.HeightMm);
         Assert.Null(SizeCheck.LeafBox(T("2 ПК 63 мм"), "2 ПК 63 мм", 960, 2050));

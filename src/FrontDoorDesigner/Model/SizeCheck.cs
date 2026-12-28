@@ -42,11 +42,13 @@ public static class SizeCheck
     public static bool Optional(string component) => component == Door100.Cover;
 
     /// <summary>Наружный габарит полотна (ширина × высота), когда отдельными размерами он не задан: у двери 100 одно полотно на
-    /// все пороги, собранное из гибов, — сверяется габарит детали. Ширина — наружная накладка − 0,5; высота — наружная накладка,
-    /// при пороге 20 / 36 на 20 мм больше. У остальных типов — null (их полотно сверяется по размерам таблицы).</summary>
+    /// все пороги, собранное из гибов, — сверяется габарит детали. Ширина — как у наружной накладки, ширина двери − 90
+    /// (пользователь, 28.12.2026: «870, как в модели» при двери 960; прежнее правило «накладка − 0,5» относилось к старому
+    /// полотну); высота — наружная накладка, при пороге 20 / 36 на 20 мм больше. У остальных типов — null (их полотно
+    /// сверяется по размерам таблицы).</summary>
     public static (double WidthMm, double HeightMm)? LeafBox(DoorType type, string designerConfiguration, int widthMm, int heightMm) =>
         type.Name is { Contours: 2, ProfileMm: 100 }
-            ? (widthMm - 90.5, Door100.OuterHeight(heightMm) + (SillOf(designerConfiguration) is { } sill && sill != 57 ? 20 : 0))
+            ? (widthMm - 90, Door100.OuterHeight(heightMm) + (SillOf(designerConfiguration) is { } sill && sill != 57 ? 20 : 0))
             : null;
 
     /// <summary>Высота порога из имени конфигурации «Дизайнера»: «2 ПК 100 мм · поріг 20 · 15°» → 20; в имени порога нет — null.</summary>
