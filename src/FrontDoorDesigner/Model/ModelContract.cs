@@ -74,6 +74,8 @@ public static class ModelContract
             int profile = type.Name.ProfileMm;
             string t = type.Configuration;
             int width = (type.Limits.MinWidth + type.Limits.MaxWidth) / 2, height = (type.Limits.MinHeight + type.Limits.MaxHeight) / 2;
+            foreach (var kit in new[] { MouldingBase.Strip, MouldingBase.Brus })
+                Dims(MouldingKit.Plan(type.Name, MouldingKit.Frame(type.Name, width, height), true, kit), $"{t}: погонажный комплект");
             // планы по серии профиля (петли, чтение конструкции, сторона, наличник…) — у 2 ПК 63 и 100; у остальных — только размеры типа
             if (!DoorTypes.IsSeriesPlanned(type))
             {
@@ -91,8 +93,6 @@ public static class ModelContract
                         Switches(FrameHinges.Plan(profile, side, count), $"{t} · {s}: петли");
                     }
                 Dims(Architrave.Plan(profile, width, height), $"{t}: наличник");
-                foreach (var kit in new[] { MouldingBase.Strip, MouldingBase.Brus })
-                    Dims(MouldingKit.Plan(profile, profile == 100 ? Door100.Frame(width, height) : null, true, kit), $"{t}: погонажный комплект");
                 Switches(FrameSide.Plan(profile, side), $"{t} · {s}: сторона петель");
                 // конструкция читается при загрузке типа: детали стоек, порога и полотна, высота порога (конфигурация детали
                 // порога в её подсборке), состояния узлов рамы, полотна и порога, детали петель (их цвет)

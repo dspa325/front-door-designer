@@ -73,13 +73,11 @@ public static class SizeCheck
         return LeafBox(type, designerConfiguration, widthMm, heightMm) is null ? sizes : sizes.Where(d => d.Component != LeafOf(type)).ToList();
     }
 
-    /// <summary>Погонажный комплект двери 100 (обе основы — планка и брус, с их добором и телескопическим наличником): длины
-    /// деталей в их конфигурациях по фактической раме (<see cref="MouldingKit.Plan"/>). Длины от файла «Двері.txt» уравнениями
-    /// (29.11.2026) — при переключении основы в модели обе стоят под текущую дверь. У других типов — пусто.</summary>
+    /// <summary>Погонажный комплект (обе основы — планка и брус, с их добором и телескопическим наличником): длины деталей
+    /// в их конфигурациях по раме типа (<see cref="MouldingKit.Plan"/>). У двери 90 комплекта нет — пусто.</summary>
     public static IReadOnlyList<FrameDimension> Kit(DoorType type, int widthMm, int heightMm) =>
-        type.Name is { Contours: 2, ProfileMm: 100 }
-            ? new[] { MouldingBase.Strip, MouldingBase.Brus }.SelectMany(b => MouldingKit.Plan(100, Door100.Frame(widthMm, heightMm), true, b)).ToList()
-            : Array.Empty<FrameDimension>();
+        new[] { MouldingBase.Strip, MouldingBase.Brus }
+            .SelectMany(b => MouldingKit.Plan(type.Name, MouldingKit.Frame(type.Name, widthMm, heightMm), true, b)).ToList();
 
     /// <summary>Лиштва (общая для 63 и 100): правило выбирает «Серія» из файла — проверяется по серии типа (у 90 и 3 ПК своей
     /// лиштвы в правилах нет — пусто). Бока и верх — в каждом виде («Горизонтально», «Сіті», «Під 45»), сечение — во всех.</summary>

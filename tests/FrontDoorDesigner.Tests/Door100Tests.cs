@@ -139,8 +139,8 @@ public class Door100Tests
     [Fact]
     public void Moulding_kit_uses_the_written_frame()
     {
-        var kit = MouldingKit.Plan(100, Door100.Frame(960, 2050), true, MouldingBase.Strip);
-        Assert.Equal(962 - 34, kit.Single(d => d.Component == "Монтажна-П-подібна-планка-горизонтальна").ValueMm);
+        var kit = MouldingKit.Plan(new(2, 100), MouldingKit.Frame(new(2, 100), 960, 2050), true, MouldingBase.Strip);
+        Assert.Equal(962 - 38, kit.Single(d => d.Component == "Монтажна-П-подібна-планка-горизонтальна").ValueMm);
     }
 
     // Ловит: наличник двери 100 не по размерам, подтверждённым пользователем при 960 × 2050 (верх — 28.12.2026: 1034 и 876)

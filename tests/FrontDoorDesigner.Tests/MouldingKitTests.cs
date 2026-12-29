@@ -41,6 +41,23 @@ public class MouldingKitTests
     // ----- длины по размеру двери (пользователь, 23.11.2026: «научи» подгонять комплект; формулы сняты с модели двери 100 860 × 2050,
     // рама по задним граням стоек 862 × 2053, проверены по зазорам в модели) -----
 
+    private static readonly DoorTypeName D100 = new(2, 100);
+
+    // Ловит: брус 63 и 3 ПК не по полке рамы (пользователь, 29.12.2026: «По полке рамы») или рама взята по правилу двери 100
+    [Theory]
+    [InlineData(2, 63, 962, 2050, 2006)]
+    [InlineData(3, 100, 962, 2050, 1992)]
+    [InlineData(3, 120, 962, 2050, 1992)]
+    [InlineData(2, 100, 962, 2053, 1980)]
+    public void Brus_follows_the_rear_shelf_of_the_frame(int contours, int profile, double width, double height, double post)
+    {
+        var type = new DoorTypeName(contours, profile);
+        Assert.Equal((width, height), MouldingKit.Frame(type, 960, 2050));
+        var plan = MouldingKit.Plan(type, MouldingKit.Frame(type, 960, 2050), true, MouldingBase.Brus);
+        Assert.Equal(post, Value(plan, "Стартовий-брус-вертикальний-лівий", "D1@Основа"));
+        Assert.Equal(width - 47, Value(plan, "Стартовий-брус-горизонтальний", "D1@Основа"));
+    }
+
     private static double Value(IReadOnlyList<FrameDimension> plan, string component, string dimension) =>
         plan.Single(d => d.Component == component && d.Dimension == dimension).ValueMm;
 
@@ -48,19 +65,19 @@ public class MouldingKitTests
     [Fact]
     public void Strip_kit_lengths_at_the_model_door()
     {
-        var plan = MouldingKit.Plan(100, (862, 2053), on: true, MouldingBase.Strip);
+        var plan = MouldingKit.Plan(D100, (862, 2053), on: true, MouldingBase.Strip);
 
         Assert.Equal(new[]
         {
-            new FrameDimension("Монтажна-П-подібна-планка.SLDASM", "Монтажна-П-подібна-планка-горизонтальна", "D2@Базова кромка", 828, "20 мм"),
-            new FrameDimension("Монтажна-П-подібна-планка.SLDASM", "Монтажна-П-подібна-планка-ліва", "D2@Базова кромка", 2035, "20 мм"),
-            new FrameDimension("Монтажна-П-подібна-планка.SLDASM", "Монтажна-П-подібна-планка-права", "D2@Базова кромка", 2035, "20 мм"),
-            new FrameDimension("Добір.SLDASM", "Добір-горизонтальний", "D1@Основа", 835.5, "Добір -> планка"),
-            new FrameDimension("Добір.SLDASM", "Добір-вертикальний-лівий", "D1@Основа", 2036.75, "Добір -> планка"),
-            new FrameDimension("Добір.SLDASM", "Добір-вертикальний-правий", "D1@Основа", 2036.75, "Добір -> планка"),
-            new FrameDimension("Лиштва-телескопічна.SLDASM", "Лиштва-телескопічна-верхня", "D1@Основа", 996.5, "Телеск. лиштва -> планка"),
-            new FrameDimension("Лиштва-телескопічна.SLDASM", "Лиштва-телескопічна-ліва", "D1@Основа", 2040.25, "Телеск. лиштва -> планка"),
-            new FrameDimension("Лиштва-телескопічна.SLDASM", "Лиштва-телескопічна-права", "D1@Основа", 2040.25, "Телеск. лиштва -> планка"),
+            new FrameDimension("Монтажна-П-подібна-планка.SLDASM", "Монтажна-П-подібна-планка-горизонтальна", "D2@Базова кромка", 824, "20 мм"),
+            new FrameDimension("Монтажна-П-подібна-планка.SLDASM", "Монтажна-П-подібна-планка-ліва", "D2@Базова кромка", 2033, "20 мм"),
+            new FrameDimension("Монтажна-П-подібна-планка.SLDASM", "Монтажна-П-подібна-планка-права", "D2@Базова кромка", 2033, "20 мм"),
+            new FrameDimension("Добір.SLDASM", "Добір-горизонтальний", "D1@Основа", 833.5, "Добір -> Горизонтальний · планка"),
+            new FrameDimension("Добір.SLDASM", "Добір-вертикальний-лівий", "D1@Основа", 2034.75, "Добір -> Горизонтальний · планка"),
+            new FrameDimension("Добір.SLDASM", "Добір-вертикальний-правий", "D1@Основа", 2034.75, "Добір -> Горизонтальний · планка"),
+            new FrameDimension("Лиштва-телескопічна.SLDASM", "Лиштва-телескопічна-верхня", "D1@Основа", 994.5, "Телеск. лиштва -> Горизонтальний · планка"),
+            new FrameDimension("Лиштва-телескопічна.SLDASM", "Лиштва-телескопічна-ліва", "D1@Основа", 2039.25, "Телеск. лиштва -> Горизонтальний · планка"),
+            new FrameDimension("Лиштва-телескопічна.SLDASM", "Лиштва-телескопічна-права", "D1@Основа", 2039.25, "Телеск. лиштва -> Горизонтальний · планка"),
         }, plan);
     }
 
@@ -68,7 +85,7 @@ public class MouldingKitTests
     [Fact]
     public void Brus_kit_lengths_at_the_model_door()
     {
-        var plan = MouldingKit.Plan(100, (862, 2053), on: true, MouldingBase.Brus);
+        var plan = MouldingKit.Plan(D100, (862, 2053), on: true, MouldingBase.Brus);
 
         Assert.Equal(new[]
         {
@@ -90,9 +107,9 @@ public class MouldingKitTests
     [InlineData(MouldingBase.Brus, "Стартовий-брус-горизонтальний", "Стартовий-брус-вертикальний-лівий")]
     public void Kit_follows_the_door_size(MouldingBase b, string horizontal, string vertical)
     {
-        var at = MouldingKit.Plan(100, (862, 2053), true, b);
-        var wider = MouldingKit.Plan(100, (962, 2053), true, b);
-        var taller = MouldingKit.Plan(100, (862, 2153), true, b);
+        var at = MouldingKit.Plan(D100, (862, 2053), true, b);
+        var wider = MouldingKit.Plan(D100, (962, 2053), true, b);
+        var taller = MouldingKit.Plan(D100, (862, 2153), true, b);
 
         foreach (var (component, dim) in new[] { (horizontal, b == MouldingBase.Strip ? "D2@Базова кромка" : "D1@Основа"), ("Добір-горизонтальний", "D1@Основа"), ("Лиштва-телескопічна-верхня", "D1@Основа") })
         {
@@ -110,9 +127,9 @@ public class MouldingKitTests
     [Fact]
     public void No_lengths_without_an_enabled_kit_on_a_known_frame()
     {
-        Assert.Empty(MouldingKit.Plan(100, (862, 2053), on: false, MouldingBase.Strip));
-        Assert.Empty(MouldingKit.Plan(63, (862, 2053), on: true, MouldingBase.Strip));
-        Assert.Empty(MouldingKit.Plan(100, null, on: true, MouldingBase.Brus));
+        Assert.Empty(MouldingKit.Plan(D100, (862, 2053), on: false, MouldingBase.Strip));
+        Assert.Empty(MouldingKit.Plan(new(2, 90), MouldingKit.Frame(new(2, 90), 960, 2050), on: true, MouldingBase.Strip));
+        Assert.Empty(MouldingKit.Plan(D100, null, on: true, MouldingBase.Brus));
     }
 
     [Fact]

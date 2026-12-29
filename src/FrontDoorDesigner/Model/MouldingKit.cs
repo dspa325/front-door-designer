@@ -7,9 +7,9 @@ namespace FrontDoorDesigner.Model;
 public enum MouldingBase { Strip, Brus }
 
 /// <summary>Погонажний-комплект (МДФ → «Погонажний комплект», пользователь 23.11.2026): в верхней сборке — «Погонажний-комплект-1»
-/// (МДФ\Погонажний-комплект): добор, телескопический наличник и основа. Основа — конфигурация комплекта: «Монтажна П-обр. планка»
+/// (МДФ\Погонажний-комплект): добор, телескопический наличник и основа. Основа — конфигурация комплекта: «Монтажна П-подібна планка»
 /// (планка включена, брус погашен) или «Стартовий брус» (наоборот). Приложение читает при загрузке типа, включён ли комплект
-/// и какая у него основа; пишет только его длины по размеру двери.</summary>
+/// и какая у него основа; длины комплекта считает сама модель.</summary>
 public static class MouldingKit
 {
     public const string Component = "Погонажний-комплект";
@@ -29,48 +29,59 @@ public static class MouldingKit
         _ => null,
     };
 
-    /// <summary>Длины комплекта по размеру двери (пользователь, 23.11.2026: «научи» — в модели всё задано числами, за дверью двигается
-    /// только положение). frame — ширина и высота рамы по задним граням стоек (дверь 100 860 × 2050 → 862 × 2053). Формулы сняты с модели
-    /// и проверены по посадке: планка — снизу вровень, с трёх сторон 4,5 мм внутрь; брус — вровень со всех сторон; добор — в пазах основы
-    /// с зазорами 0,75 (планка) / от кромки бруса 10,75; шип наличника — по центру паза добора (зазоры 0,5). Пишется только выбранная
-    /// основа включённого комплекта, в той конфигурации детали, на которую ссылается комплект; только дверь 100.
-    /// С 29.11.2026 эти же длины в модели — уравнения от «Двері.txt» в конфигурациях обеих основ (пользователь: переключать планку на
-    /// брус с тем же добором и наличником, у каждой основы своя подгонка): приложение их не пишет, а перечитывает файл.</summary>
-    public static IReadOnlyList<FrameDimension> Plan(int? profileMm, (double WidthMm, double HeightMm)? frame, bool on, MouldingBase b)
+    /// <summary>Рама сзади, мм: ширина и высота по наружным кромкам задних полок. Дверь 100 — <see cref="Door100.Frame"/>;
+    /// у 63 и 3 ПК ширина на 2 больше размера двери, высота равна ему (формулы стоек в модели, 29.12.2026). На двери 90
+    /// комплект не ставится (пользователь, 29.12.2026) — null.</summary>
+    public static (double WidthMm, double HeightMm)? Frame(DoorTypeName type, int widthMm, int heightMm) => type switch
     {
-        if (profileMm != 100 || frame is not var (w, h) || !on) return Array.Empty<FrameDimension>();
+        { Contours: 2, ProfileMm: 90 } => null,
+        { Contours: 2, ProfileMm: 100 } => Door100.Frame(widthMm, heightMm),
+        _ => (widthMm + 2, heightMm),
+    };
+
+    /// <summary>Задняя полка рамы, мм: на неё ложится стартовый брус (ширина бруса — полка + 3; пользователь, 29.12.2026:
+    /// «По полке рамы»).</summary>
+    public static double RearShelf(DoorTypeName type) => type switch
+    {
+        { Contours: 2, ProfileMm: 63 } => 41,
+        { Contours: 3 } => 55,
+        _ => 70,
+    };
+
+    /// <summary>Длины комплекта по раме (<see cref="Frame"/>) — для проверки модели: приложение их не пишет. В модели они — уравнения:
+    /// «Дизайнер» передаёт деталям раму, полку, гиб и порог показанного типа, поэтому при переключении основы комплект сразу стоит
+    /// под текущую дверь. Планка — 4,5 мм внутрь от кромки рамы, брус — вровень с ней; добор — 6,25 (планка) / 10,75 (брус) от кромки,
+    /// у каждой основы свои конфигурации добора и наличника.</summary>
+    public static IReadOnlyList<FrameDimension> Plan(DoorTypeName type, (double WidthMm, double HeightMm)? frame, bool on, MouldingBase b)
+    {
+        if (frame is not var (w, h) || !on) return Array.Empty<FrameDimension>();
         static double R(double v) => Math.Round(v, 3);
         const string Dobor = "Добір.SLDASM", Telescope = "Лиштва-телескопічна.SLDASM";
-        if (b == MouldingBase.Strip)
+        bool strip = b == MouldingBase.Strip;
+        string fit = strip ? " · планка" : "", doborCfg = "Добір -> Горизонтальний" + fit, telCfg = "Телеск. лиштва -> Горизонтальний" + fit;
+        double edge = strip ? 6.25 : 10.75;   // от кромки рамы до добора
+        var plan = new List<FrameDimension>();
+        if (strip)
         {
-            const string Strip = "Монтажна-П-подібна-планка.SLDASM", StripCfg = "20 мм", DoborCfg = "Добір -> планка", TelCfg = "Телеск. лиштва -> планка";
-            return new[]
-            {
-                new FrameDimension(Strip, "Монтажна-П-подібна-планка-горизонтальна", "D2@Базова кромка", R(w - 34), StripCfg),
-                new FrameDimension(Strip, "Монтажна-П-подібна-планка-ліва", "D2@Базова кромка", R(h - 18), StripCfg),
-                new FrameDimension(Strip, "Монтажна-П-подібна-планка-права", "D2@Базова кромка", R(h - 18), StripCfg),
-                new FrameDimension(Dobor, "Добір-горизонтальний", "D1@Основа", R(w - 26.5), DoborCfg),
-                new FrameDimension(Dobor, "Добір-вертикальний-лівий", "D1@Основа", R(h - 16.25), DoborCfg),
-                new FrameDimension(Dobor, "Добір-вертикальний-правий", "D1@Основа", R(h - 16.25), DoborCfg),
-                new FrameDimension(Telescope, "Лиштва-телескопічна-верхня", "D1@Основа", R(w + 134.5), TelCfg),
-                new FrameDimension(Telescope, "Лиштва-телескопічна-ліва", "D1@Основа", R(h - 12.75), TelCfg),
-                new FrameDimension(Telescope, "Лиштва-телескопічна-права", "D1@Основа", R(h - 12.75), TelCfg),
-            };
+            const string Strip = "Монтажна-П-подібна-планка.SLDASM", Cfg = "20 мм";
+            plan.Add(new(Strip, "Монтажна-П-подібна-планка-горизонтальна", "D2@Базова кромка", R(w - 38), Cfg));
+            plan.Add(new(Strip, "Монтажна-П-подібна-планка-ліва", "D2@Базова кромка", R(h - 20), Cfg));
+            plan.Add(new(Strip, "Монтажна-П-подібна-планка-права", "D2@Базова кромка", R(h - 20), Cfg));
         }
+        else
         {
-            const string Brus = "Стартовий-брус.SLDASM", BrusCfg = "Горизонтальний", DoborCfg = "Добір -> Горизонтальний", TelCfg = "Телеск. лиштва -> Горизонтальний";
-            return new[]
-            {
-                new FrameDimension(Brus, "Стартовий-брус-горизонтальний", "D1@Основа", R(w - 47), BrusCfg),
-                new FrameDimension(Brus, "Стартовий-брус-вертикальний-лівий", "D1@Основа", R(h - 73), BrusCfg),
-                new FrameDimension(Brus, "Стартовий-брус-вертикальний-правий", "D1@Основа", R(h - 73), BrusCfg),
-                new FrameDimension(Dobor, "Добір-горизонтальний", "D1@Основа", R(w - 37.5), DoborCfg),
-                new FrameDimension(Dobor, "Добір-вертикальний-лівий", "D1@Основа", R(h - 22.75), DoborCfg),
-                new FrameDimension(Dobor, "Добір-вертикальний-правий", "D1@Основа", R(h - 22.75), DoborCfg),
-                new FrameDimension(Telescope, "Лиштва-телескопічна-верхня", "D1@Основа", R(w + 123.5), TelCfg),
-                new FrameDimension(Telescope, "Лиштва-телескопічна-ліва", "D1@Основа", R(h - 18.25), TelCfg),
-                new FrameDimension(Telescope, "Лиштва-телескопічна-права", "D1@Основа", R(h - 18.25), TelCfg),
-            };
+            const string Brus = "Стартовий-брус.SLDASM", Cfg = "Горизонтальний";
+            double post = h - (RearShelf(type) + 3);
+            plan.Add(new(Brus, "Стартовий-брус-горизонтальний", "D1@Основа", R(w - 47), Cfg));
+            plan.Add(new(Brus, "Стартовий-брус-вертикальний-лівий", "D1@Основа", R(post), Cfg));
+            plan.Add(new(Brus, "Стартовий-брус-вертикальний-правий", "D1@Основа", R(post), Cfg));
         }
+        plan.Add(new(Dobor, "Добір-горизонтальний", "D1@Основа", R(w - 2 * edge - 16), doborCfg));
+        plan.Add(new(Dobor, "Добір-вертикальний-лівий", "D1@Основа", R(h - edge - 12), doborCfg));
+        plan.Add(new(Dobor, "Добір-вертикальний-правий", "D1@Основа", R(h - edge - 12), doborCfg));
+        plan.Add(new(Telescope, "Лиштва-телескопічна-верхня", "D1@Основа", R(w - 2 * edge + 145), telCfg));
+        plan.Add(new(Telescope, "Лиштва-телескопічна-ліва", "D1@Основа", R(h - edge - 7.5), telCfg));
+        plan.Add(new(Telescope, "Лиштва-телескопічна-права", "D1@Основа", R(h - edge - 7.5), telCfg));
+        return plan;
     }
 }

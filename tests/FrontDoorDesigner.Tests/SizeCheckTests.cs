@@ -106,13 +106,14 @@ public class SizeCheckTests
 
     // Ловит: комплект проверялся бы только для одной основы (вторая после переключения стояла бы под старую дверь) или у других типов
     [Fact]
-    public void Kit_covers_both_bases_of_door_100_only()
+    public void Kit_covers_both_bases_of_every_door_but_90()
     {
         var kit = SizeCheck.Kit(T("2 ПК 100 мм"), 960, 2050);
-        Assert.Contains(kit, d => d.Component == "Монтажна-П-подібна-планка-горизонтальна" && d.ValueMm == 928);
+        Assert.Contains(kit, d => d.Component == "Монтажна-П-подібна-планка-горизонтальна" && d.ValueMm == 924);
         Assert.Contains(kit, d => d.Component == "Стартовий-брус-вертикальний-лівий" && d.ValueMm == 1980);
         Assert.Equal(2, kit.Where(d => d.Component == "Добір-горизонтальний").Select(d => d.Configuration).Distinct().Count());
-        Assert.Empty(SizeCheck.Kit(T("2 ПК 63 мм"), 960, 2050));
+        Assert.Contains(SizeCheck.Kit(T("2 ПК 63 мм"), 960, 2050), d => d.Component == "Стартовий-брус-вертикальний-лівий" && d.ValueMm == 2006);
+        Assert.Empty(SizeCheck.Kit(T("2 ПК 90 мм"), 960, 2050));
     }
 
     // Ловит: лиштва проверялась бы не по правилу своей серии (общая деталь: у 63 сечение 49 × 8, у 100 — 79 × 10)
