@@ -12,6 +12,8 @@
     <Product>Front Door Designer</Product>
     <Description>3D-конфигуратор входных дверей с интеграцией SolidWorks API</Description>
     <Version>0.1.0</Version>
+    <!-- значок программы «Свет из двери» (30.12.2026): exe, ярлык, панель задач -->
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
   </PropertyGroup>
 
   <!-- типизированный интерфейс SolidWorks (из api\redist; лежит в проекте): вызов в 4–5 раз дешевле позднего связывания.
@@ -26,6 +28,7 @@
   <!-- надпись экрана загрузки — картинка пользователя (24.12.2026), буквы выделяются из неё при запуске -->
   <ItemGroup>
     <Resource Include="Assets\solidworks.png" />
+    <Resource Include="Assets\app.ico" />
   </ItemGroup>
 
 </Project>
