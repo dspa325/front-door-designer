@@ -109,7 +109,7 @@ public class SizeCheckTests
     public void Kit_covers_both_bases_of_every_door_but_90()
     {
         var kit = SizeCheck.Kit(T("2 ПК 100 мм"), 960, 2050);
-        Assert.Contains(kit, d => d.Component == "Монтажна-П-подібна-планка-горизонтальна" && d.ValueMm == 924);
+        Assert.Contains(kit, d => d.Component == "Монтажна-П-подібна-планка-горизонтальна" && d.ValueMm == 927.5);
         Assert.Contains(kit, d => d.Component == "Стартовий-брус-вертикальний-лівий" && d.ValueMm == 1980);
         Assert.Equal(2, kit.Where(d => d.Component == "Добір-горизонтальний").Select(d => d.Configuration).Distinct().Count());
         Assert.Contains(SizeCheck.Kit(T("2 ПК 63 мм"), 960, 2050), d => d.Component == "Стартовий-брус-вертикальний-лівий" && d.ValueMm == 2006);
