@@ -37,8 +37,26 @@ public static class LockShapes
         var part = option.Place == LockPlace.Main ? DoorPart.MainLock : DoorPart.ExtraLock;
         if (option.Kind == LockKind.None) return parts.With(part, null);
         if (shape is null || parts[DoorPart.OuterMdf] is not { } leaf) return parts;
-        return parts.With(part, Stand(parts, leaf, shape, shape.X, shape.Y));
+        var shift = Shift(parts, option.Place);
+        return parts.With(part, Stand(parts, leaf, shape with { Z = shape.Z + shift.Z }, shape.X + shift.X, shape.Y + shift.Y));
     }
+
+    /// <summary>На сколько замки этой двери стоят иначе, чем в двери 100, с которой сняты контуры, мм: у 3 ПК край накладки МДФ дальше
+    /// от замка, а сами замки выше на 2–3 мм. Мерится по стоящему замку; его нет — по другому.</summary>
+    internal static Vector3D Shift(DoorParts parts, LockPlace place) => Shift(parts, place, Stored.Value);
+
+    public static Vector3D Shift(DoorParts parts, LockPlace place, IReadOnlyDictionary<string, Shape> shapes)
+    {
+        if (parts[DoorPart.OuterMdf] is not { } leaf) return new Vector3D();
+        foreach (var at in new[] { place, place == LockPlace.Main ? LockPlace.Extra : LockPlace.Main })
+            if (parts[at == LockPlace.Main ? DoorPart.MainLock : DoorPart.ExtraLock] is { } own && LockChoice.Installed(at, own.Component) is { } option &&
+                shapes.TryGetValue(option.Configuration, out var shape))
+                return new Vector3D(FromEdge(parts, leaf, own.Center.X) - shape.X, own.Center.Y * 1000 - shape.Y, own.Center.Z * 1000 - shape.Z);
+        return new Vector3D();
+    }
+
+    // от замкового края накладки МДФ к петлям, мм
+    private static double FromEdge(DoorParts parts, PartBox leaf, double x) => 1000 * (parts.LockOnLeft ? x - leaf.Box.X : leaf.Box.X + leaf.Box.SizeX - x);
 
     /// <summary>Контур на двери: x — от замкового края накладки МДФ к петлям, y — от низа двери, мм.</summary>
     internal static PartBox Stand(DoorParts parts, PartBox leaf, Shape shape, double x, double y)
@@ -75,8 +93,7 @@ public static class LockShapes
         var c = part.Center;
         var drawing = PartOutline.Of(which is DoorPart.MainPlate or DoorPart.ExtraPlate ? part.FrontHalf : part.Meshes, c);
         static string Text(Geometry g) => PathGeometry.CreateFromGeometry(g).ToString(System.Globalization.CultureInfo.InvariantCulture);
-        double x = parts.LockOnLeft ? c.X - leaf.Box.X : leaf.Box.X + leaf.Box.SizeX - c.X;
-        return new Shape(part.Component, Math.Round(x * 1000, 2), Math.Round(c.Y * 1000, 2), Math.Round(c.Z * 1000, 2),
+        return new Shape(part.Component, Math.Round(FromEdge(parts, leaf, c.X), 2), Math.Round(c.Y * 1000, 2), Math.Round(c.Z * 1000, 2),
                          Math.Round(part.Box.SizeX * 1000, 2), Math.Round(part.Box.SizeY * 1000, 2),
                          Text(drawing.Lines), Text(drawing.Fill.GetOutlinedPathGeometry()));
     }

@@ -9,7 +9,8 @@ using FrontDoorDesigner.Model;
 namespace FrontDoorDesigner.Rendering;
 
 /// <summary>Контуры броненакладок двери 100 — сняты с самой модели (Assets/hardware/plates.json): накладка на экране меняется сразу,
-/// пока SolidWorks перестраивает дверь. Комплект стоит на оси замка, поэтому контур хранится от неё, а ось — у каждого замка своя.</summary>
+/// пока SolidWorks перестраивает дверь. Комплект стоит на оси замка, поэтому контур хранится от неё, а ось — у каждого замка своя.
+/// В 3 ПК — те же контуры со сдвигом замков этой двери (<see cref="LockShapes.Shift(DoorParts, LockPlace)"/>).</summary>
 public static class PlateShapes
 {
     /// <summary>Kits — накладки по ключу <see cref="PlateOption"/>: X (к петлям) и Y (вверх) — от оси замка, мм. Axes — ось замка по его
@@ -37,7 +38,8 @@ public static class PlateShapes
         if (option.Component is not { } component) return parts.With(part, null);
         if (store is null || on is null || parts[DoorPart.OuterMdf] is not { } leaf || !store.Kits.TryGetValue(option.Key, out var kit) ||
             !store.Axes.TryGetValue(on.Configuration, out var axis) || axis.Length < 2) return parts;
-        return parts.With(part, LockShapes.Stand(parts, leaf, kit with { Component = component }, axis[0] + kit.X, axis[1] + kit.Y));
+        var shift = LockShapes.Shift(parts, option.Place);
+        return parts.With(part, LockShapes.Stand(parts, leaf, kit with { Component = component, Z = kit.Z + shift.Z }, axis[0] + kit.X + shift.X, axis[1] + kit.Y + shift.Y));
     }
 }
 

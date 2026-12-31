@@ -48,8 +48,9 @@ public static class LockChoice
     public static bool IsPlateKit(string component) =>
         component.StartsWith("S.A.P.", StringComparison.OrdinalIgnoreCase) || component.StartsWith("Комплект-SAP", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>Замки меняются там, где вырезы полотна уже следуют за замком: дверь 2 ПК 100 (у 3 ПК номера вырезов пока постоянные).</summary>
-    public static bool CanSwap(string? doorType) => doorType is not null && doorType.StartsWith("2 ПК 100", StringComparison.OrdinalIgnoreCase);
+    /// <summary>Замки меняются там, где вырезы полотна следуют за замком: двери 2 ПК 100, 3 ПК 100 и 3 ПК 120.</summary>
+    public static bool CanSwap(string? doorType) => doorType is not null &&
+        new[] { "2 ПК 100", "3 ПК 100", "3 ПК 120" }.Any(t => doorType.StartsWith(t, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Замок показанной двери по имени его детали («Замок (сув.) S.A.P 10.01-1»); детали нет — «Без замка» (у основного — null).</summary>
     public static LockOption? Installed(LockPlace place, string? component)

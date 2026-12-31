@@ -153,7 +153,7 @@ public sealed partial class SolidWorksService
     public void Disconnect()
     {
         _gate.Wait();
-        try { ForgetNames(); _missedSwitches.Clear(); _sideChains.Clear(); _heldSaves.Clear(); } finally { _gate.Release(); }
+        try { ForgetNames(); _missedSwitches.Clear(); _sideChains.Clear(); _heldSaves.Clear(); _kitsOf = null; } finally { _gate.Release(); }
         var app = Interlocked.Exchange(ref _app, null);
         if (app is not null && Marshal.IsComObject(app)) Marshal.ReleaseComObject(app);
     }
@@ -576,6 +576,9 @@ public sealed partial class SolidWorksService
         int written = 0;
         var clock = Stopwatch.StartNew();
         _wrongBeforeSwap = FeatureErrors(top);
+        _kitPlaces.Clear();
+        foreach (var kit in ShownKits(top)) _kitPlaces[kit.Name2] = OriginOf(kit);
+        _kitsOf = active;
         var held = kitsLeave ? HoldDocuments(app, components.Where(c => LockChoice.IsPlateKit(c.Name2 ?? "") && !c.IsSuppressed())) : new List<ModelDoc2>();
         try
         {
@@ -588,6 +591,7 @@ public sealed partial class SolidWorksService
                 top.EditRebuild3();
                 assembly.ResolveAllLightWeightComponents(false);
                 top.EditRebuild3();
+                RefreshMovedKits(top);
             }
         }
         finally { HideHeld(held); }
@@ -609,6 +613,40 @@ public sealed partial class SolidWorksService
             return component.ReferencedConfiguration == option ? true : throw new InvalidOperationException($"SolidWorks не принял «{option}».");
         }
     });
+
+    // где стояли комплекты накладок показанной двери, когда их детали последний раз были на месте; дверь другая — записи не в счёт
+    private readonly Dictionary<string, double[]?> _kitPlaces = new(StringComparer.OrdinalIgnoreCase);
+    private string? _kitsOf;
+
+    private static double[]? OriginOf(Component2 component) =>
+        (object)component.Transform2 is MathTransform { ArrayData: double[] { Length: >= 12 } data } ? data[9..12] : null;
+
+    private static IEnumerable<Component2> ShownKits(ModelDoc2 top) =>
+        ((object)((AssemblyDoc)top).GetComponents(true) as object[] ?? Array.Empty<object>()).OfType<Component2>()
+            .Where(c => LockChoice.IsPlateKit(c.Name2 ?? "") && !c.IsSuppressed());
+
+    /// <summary>Комплекты накладок гибкие (половинки идут за толщиной МДФ), и у переехавшего комплекта детали остаются на прежнем месте:
+    /// в 3 ПК после смены 257 на 10.01 комплект стоял на оси нового замка, а накладка была видна в 8 мм от неё, сколько ни перестраивай дверь.
+    /// Лечит перестроение самого комплекта (1,3 с) — и только после переезда, не до него (замер 31.12.2026).</summary>
+    private void RefreshMovedKits(ModelDoc2 top)
+    {
+        if (_kitsOf is null || (top.GetActiveConfiguration() as Configuration)?.Name != _kitsOf) return;   // накладок программа не меняла
+        for (int pass = 0; pass < 3; pass++)   // перестроение двери после обновления может сдвинуть комплект ещё раз
+        {
+            bool any = false;
+            foreach (var kit in ShownKits(top))
+            {
+                var now = OriginOf(kit);
+                if (now is null || _kitPlaces.GetValueOrDefault(kit.Name2) is { } was && was.Zip(now, (a, b) => Math.Abs(a - b)).Max() < 1e-6) continue;
+                if ((object)kit.GetModelDoc2() is not ModelDoc2 document) continue;
+                document.ForceRebuild3(false);
+                _kitPlaces[kit.Name2] = now;
+                any = true;
+            }
+            if (!any) return;
+            top.EditRebuild3();
+        }
+    }
 
     private List<string> _wrongBeforeSwap = new();
 
@@ -756,7 +794,12 @@ public sealed partial class SolidWorksService
         var top = ((object)app.GetDocuments() as object[] ?? Array.Empty<object>()).Cast<ModelDoc2>()
                   .FirstOrDefault(d => topDocument.Length == 0 ? SwInstances.IsMainAssembly(d.GetPathName()) : IsDocument(d.GetPathName() ?? "", topDocument));
         if (top is not AssemblyDoc) throw new InvalidOperationException($"В SolidWorks не открыта сборка «{(topDocument.Length == 0 ? Model.FrameSide.TypesAssembly : topDocument)}».");
-        try { return new CutSync(app).Run(top); }
+        try
+        {
+            var result = new CutSync(app).Run(top);
+            RefreshMovedKits((ModelDoc2)top);
+            return result;
+        }
         finally { ForgetNames(); }   // деталям меняли дерево
     });
 

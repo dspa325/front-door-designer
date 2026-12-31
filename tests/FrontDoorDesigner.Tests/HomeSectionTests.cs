@@ -112,7 +112,9 @@ public class HomeSectionTests
     [Theory]
     [InlineData("2 ПК 100 мм · поріг 57", true)]
     [InlineData("2 ПК 63 мм", false)]
-    [InlineData("3 ПК 100 мм", false)]
+    [InlineData("2 ПК 90 мм", false)]
+    [InlineData("3 ПК 100 мм", true)]
+    [InlineData("3 ПК 120 мм", true)]
     [InlineData(null, false)]
     public void Locks_change_only_where_cuts_follow_them(string? type, bool can) => Assert.Equal(can, LockChoice.CanSwap(type));
 
@@ -218,6 +220,22 @@ public class HomeSectionTests
             Assert.False(shown.Drawing!.Lines.IsEmpty());
         });
         Assert.Null(LockShapes.With(parts, LockChoice.Extra.Single(o => o.Kind == LockKind.None))[DoorPart.ExtraLock]);
+    }
+
+    // Ловит: в 3 ПК замок и накладка сразу после щелчка рисуются на месте двери 100, а не там, где они встанут
+    [Fact]
+    public void Drawn_lock_follows_the_door_it_stands_in()
+    {
+        var parts = DoorParts.Of(Door(Lever));
+        var own = LockChoice.Installed(LockPlace.Extra, parts[DoorPart.ExtraLock]!.Component)!;
+        var now = parts[DoorPart.ExtraLock]!.Center;
+        double edge = parts[DoorPart.OuterMdf]!.Box.X * 1000;
+        var shapes = new Dictionary<string, LockShapes.Shape> { [own.Configuration] = new("Замок-1", now.X * 1000 - edge - 17, now.Y * 1000 - 3, now.Z * 1000 + 21, 20, 200, "", "") };
+        var shift = LockShapes.Shift(parts, LockPlace.Extra, shapes);
+        Assert.Equal(17, shift.X, 3);
+        Assert.Equal(3, shift.Y, 3);
+        Assert.Equal(-21, shift.Z, 3);
+        Assert.Equal(new System.Windows.Media.Media3D.Vector3D(), LockShapes.Shift(parts, LockPlace.Extra, new Dictionary<string, LockShapes.Shape>()));
     }
 
     private static string Source([System.Runtime.CompilerServices.CallerFilePath] string file = "") =>
