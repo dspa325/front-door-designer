@@ -659,6 +659,7 @@ public sealed partial class SolidWorksService
                       .FirstOrDefault(d => IsDocument(d.GetPathName() ?? "", topDocument));
         if (top is null) return Array.Empty<string>();
         if (FeatureErrors(top).Except(_wrongBeforeSwap).Any() && ReviveMates(top)) top.EditRebuild3();
+        if (FeatureErrors(top).Except(_wrongBeforeSwap).Any() && LoosenKits(top)) top.EditRebuild3();
         return FeatureErrors(top).Except(_wrongBeforeSwap).ToList();
     });
 
@@ -677,6 +678,40 @@ public sealed partial class SolidWorksService
             for (int i = 0; i < mate.GetMateEntityCount(); i++)
                 if (mate.MateEntity(i) is { } entity) _ = (entity.EntityParams, entity.ReferenceComponent, entity.Reference);   // сама грань — тоже
             any = true;
+        }
+        return any;
+    }
+
+    /// <summary>Настоящая ошибка той же «половинки до МДФ»: комплект помечен гибким, но SolidWorks решает его жёстким — половинка стоит
+    /// по своему числу в файле комплекта и до МДФ не доходит (3 ПК 120, накладка 206: 10 мм). Ни перестроение двери, ни перестроение
+    /// комплекта этого не меняют; помогает сделать комплект жёстким и снова гибким (замер 31.12.2026).</summary>
+    private static bool LoosenKits(ModelDoc2 top)
+    {
+        if (!top.Extension.GetWhatsWrong(out object features, out _, out _) || features is not object[] list) return false;
+        var failing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var feature in list.OfType<Feature>())
+        {
+            if (feature.GetSpecificFeature2() is not Mate2 mate) continue;
+            feature.GetErrorCode2(out bool warning);
+            if (warning) continue;
+            for (int i = 0; i < mate.GetMateEntityCount(); i++)
+                if (mate.MateEntity(i)?.ReferenceComponent is { Name2: { } name }) failing.Add(name.Split('/')[0]);   // деталь → её комплект
+        }
+        const int Rigid = 0, Flexible = 1, FullyResolved = 2, Hidden = 0;   // swComponentSolvingOption_e, swComponentSuppressionState_e, swComponentVisibilityState_e
+        bool any = false;
+        foreach (var kit in ShownKits(top).Where(k => failing.Contains(k.Name2) && k.Solving == Flexible).ToList())
+        {
+            bool Solve(int solving)
+            {
+                top.ClearSelection2(true);
+                kit.Select4(false, null, false);
+                bool done = ((AssemblyDoc)top).CompConfigProperties4(FullyResolved, solving,
+                    kit.Visible != Hidden, true, kit.ReferencedConfiguration, kit.ExcludeFromBOM);
+                top.ClearSelection2(true);
+                return done;
+            }
+            try { if (Solve(Rigid)) top.EditRebuild3(); }
+            finally { any |= Solve(Flexible); }
         }
         return any;
     }
