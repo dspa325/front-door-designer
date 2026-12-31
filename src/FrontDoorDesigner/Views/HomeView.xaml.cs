@@ -125,6 +125,7 @@ public partial class HomeView : UserControl
         if (door.IsEmpty) return Rect.Empty;
         var zone = Rect.Union(door, OnScreen(WidthBar));
         zone.Union(OnScreen(HeightBar));
+        zone.Union(OnScreen(MdfBar));
         zone.Inflate(16 * UiK, 16 * UiK);
         return zone;
     }
@@ -149,7 +150,17 @@ public partial class HomeView : UserControl
         _iconsShown = show;
         Appear(WidthBar, show, 0, 12, 40);
         Appear(HeightBar, show, -12, 0, 80);
+        Appear(MdfBar, show, 12, 0, 120);
     }
+
+    // накладки МДФ: «+ / −» — соседний лист ряда; в SolidWorks уходит так же, как размер двери, — когда мышь ушла с кнопок
+    private void OnOuterMdfUp(object sender, RoutedEventArgs e) => Resize(vm => vm.StepMdf(outer: true, 1));
+
+    private void OnOuterMdfDown(object sender, RoutedEventArgs e) => Resize(vm => vm.StepMdf(outer: true, -1));
+
+    private void OnInnerMdfUp(object sender, RoutedEventArgs e) => Resize(vm => vm.StepMdf(outer: false, 1));
+
+    private void OnInnerMdfDown(object sender, RoutedEventArgs e) => Resize(vm => vm.StepMdf(outer: false, -1));
 
     // «+» / «−» — размер двери шагом 10 мм (в пределах серии: их держит модель вида); модель из SolidWorks растягивается сразу
     private const int SizeStepMm = 10;
@@ -246,6 +257,8 @@ public partial class HomeView : UserControl
         // ширина — по центру под дверью, высота — слева от двери на середине её высоты
         WidthBar.Margin = new Thickness(door.Left + door.Width / 2 - WidthBar.Width / 2, door.Bottom + 34, 0, 0);
         HeightBar.Margin = new Thickness(door.Left - HeightGap - HeightBar.Width, door.Top + door.Height / 2 - HeightBar.ActualHeight / 2, 0, 0);
+        // толщина полотна (листы МДФ) — справа от двери, зеркально высоте
+        MdfBar.Margin = new Thickness(door.Right + HeightGap, door.Top + door.Height / 2 - MdfBar.ActualHeight / 2, 0, 0);
         // стрелки — по бокам двери, на середине её высоты
         double middle = door.Top + door.Height / 2 - PrevButton.Height / 2;
         PrevButton.Margin = new Thickness(door.Left - ArrowGap - PrevButton.Width, middle, 0, 0);
@@ -259,7 +272,7 @@ public partial class HomeView : UserControl
         // при смене типа — кольцо, пока не построена сцена нового типа (иначе под новой подписью стояла прежняя дверь)
         bool has = (DataContext as ViewModels.MainViewModel)?.ExternalModel is not null && Stage.HasScene && !_awaitNewType;
         var shown = has ? Visibility.Visible : Visibility.Hidden;
-        Stage.Visibility = WidthBar.Visibility = HeightBar.Visibility = shown;
+        Stage.Visibility = WidthBar.Visibility = HeightBar.Visibility = MdfBar.Visibility = shown;
         Loading.Visibility = has ? Visibility.Hidden : Visibility.Visible;
         TopBar.Visibility = shown;   // замок, название типа и индикатор связи — только вместе с дверью
         LockButton.Visibility = has && !Stage.HasLeaf ? Visibility.Hidden : Visibility.Visible;   // рама без полотна — открывать нечего

@@ -395,6 +395,69 @@ public sealed class MainViewModel : ObservableObject
         else { OnPropertyChanged(nameof(WidthShown)); OnPropertyChanged(nameof(HeightShown)); }
     }
 
+    // ===== Толщина полотна: накладки МДФ =====
+    // металл полотна и стоящая фурнитура — по модели (читаются вместе с типом); накладок в показанной двери нет — _hasMdf = false
+    private bool _hasMdf;
+    private double? _leafMetalMm;
+    private IReadOnlyList<string> _installed = Array.Empty<string>();
+    // толщина накладок в модели на момент чтения типа и после каждой удачной записи
+    private (int Outer, int Inner)? _modelMdf;
+
+    /// <summary>В показанной двери есть накладки МДФ — толщину листа можно менять.</summary>
+    public bool HasMdf => _hasMdf;
+
+    public int OuterMdfMm => Config.OuterMdfMm;
+
+    public int InnerMdfMm => Config.InnerMdfMm;
+
+    /// <summary>Толщина полотна: металл и обе накладки; металл не прочитан — null (тогда и предупреждений нет).</summary>
+    public LeafThickness? Leaf => _hasMdf && _leafMetalMm is double metal ? new LeafThickness(metal, Config.OuterMdfMm, Config.InnerMdfMm) : null;
+
+    public bool HasLeafTotal => Leaf is not null;
+
+    public double LeafTotalMm => Leaf?.TotalMm ?? 0;
+
+    /// <summary>Что из штатной фурнитуры не подходит к этой толщине (пользователь, 31.12.2026: «предупреждение типа короткие болты»).</summary>
+    public IReadOnlyList<HardwareFit.Note> LeafNotes => Leaf is { } leaf ? HardwareFit.Check(leaf, _installed) : Array.Empty<HardwareFit.Note>();
+
+    public bool LeafWarns => LeafNotes.Count > 0;
+
+    /// <summary>Подсказка у толщины полотна: из чего она сложена и что не подходит.</summary>
+    public string LeafDetail => Leaf is { } leaf ? Localization.LeafText.Describe(Localization.Strings.Instance, leaf, LeafNotes) : "";
+
+    /// <summary>Накладка МДФ — на соседний лист ряда (толще или тоньше). В SolidWorks уходит так же, как размер двери: когда
+    /// мышь ушла с кнопок.</summary>
+    public void StepMdf(bool outer, int direction)
+    {
+        if (IsTypeLoading || !_hasMdf) return;
+        int now = outer ? Config.OuterMdfMm : Config.InnerMdfMm, next = LeafThickness.Step(now, direction);
+        if (next == now) return;
+        Config = outer ? Config with { OuterMdfMm = next } : Config with { InnerMdfMm = next };
+    }
+
+    /// <summary>Толщина накладок МДФ — в модель, если она отличается от прочитанной (или записанной в прошлый раз). Возвращает
+    /// true, если модель изменилась (сцену надо перечитать).</summary>
+    private async Task<bool> PushMdfAsync(string prefix)
+    {
+        int outer = Config.OuterMdfMm, inner = Config.InnerMdfMm;
+        if (!_hasMdf || _modelMdf is not { } inModel || (inModel.Outer == outer && inModel.Inner == inner)) return false;
+        var result = await _sw.ApplyLeafMdfAsync(_typesDocument, outer, inner);
+        _lastSync = DateTime.Now;
+        if (result.Documents == 0)
+        {
+            AddLog($"{prefix}в показанной двери нет накладок МДФ — толщина {outer} / {inner} мм не записана.", LogLevel.Warn);
+            return false;
+        }
+        _modelMdf = (outer, inner);
+        if (result.Written == 0) return false;
+        AddLog($"{prefix}МДФ {outer} мм снаружи и {inner} мм изнутри — в SolidWorks, перестроение " +
+               $"{result.Rebuild.TotalSeconds.ToString("0.0", CultureInfo.GetCultureInfo("ru-RU"))} с. Модель не сохранена.", LogLevel.Ok);
+        if (LeafWarns) AddLog(prefix + LeafDetail.Replace(Environment.NewLine, " "), LogLevel.Warn);
+        if (result.Errors.Count > 0)
+            AddLog($"{prefix}после перестроения в модели ошибки: {string.Join("; ", result.Errors.Take(10))}{(result.Errors.Count > 10 ? "; …" : "")}.", LogLevel.Error);
+        return true;
+    }
+
     public HandleOption SelectedHandle => Catalog.FindHandle(Config.HandleId);
 
     // ===== SolidWorks =====
@@ -626,6 +689,7 @@ public sealed class MainViewModel : ObservableObject
             if (_baseModel is not null)
             {
                 resized = await PushSizeAsync("Live Sync · ");
+                resized |= await PushMdfAsync("Live Sync · ");
                 _syncHold.Written(writing);
                 Remember(writing);
             }
@@ -911,12 +975,25 @@ public sealed class MainViewModel : ObservableObject
                 Stage("стойки");
             }
             _modelKit = kitShown is bool kitOn ? (kitOn, kitBase) : null;
+            // толщина полотна — тоже из модели: накладки МДФ, металл между ними и какая фурнитура стоит (для предупреждения о длинах)
+            var leafRead = await _sw.ReadLeafAsync(_typesDocument);
+            Stage("толщина");
+            _hasMdf = leafRead is not null;
+            _leafMetalMm = leafRead is { } metalRead && double.IsFinite(metalRead.MetalMm) ? metalRead.MetalMm : null;
+            _installed = leafRead?.Installed ?? Array.Empty<string>();
+            int outerMdf = leafRead is null ? basis.OuterMdfMm : (int)Math.Round(leafRead.OuterMdfMm),
+                innerMdf = leafRead is null ? basis.InnerMdfMm : (int)Math.Round(leafRead.InnerMdfMm);
+            _modelMdf = leafRead is null ? null : (outerMdf, innerMdf);
             // размер двери — по раме модели (без ограничений каталога: это реальная модель).
             // Дверь показывается только теперь, когда из модели прочитано всё: размер, петли, конструкция и цвета. Раньше она
             // появлялась сразу, с размером по умолчанию (1480×2200) — растянутая «чужая» дверь на время чтения или навсегда, если чтение оборвалось
             _baseModel = null;   // новый размер не должен растягивать прежнюю модель перед заменой
             Config = basis with { Construction = ConstructionType.Single, WidthMm = w, HeightMm = h, Hinge = hinge, HingeCount = hingeCount, FrameSpec = spec,
-                                   MouldingKit = kitShown ?? false, MouldingBase = kitBase };
+                                   MouldingKit = kitShown ?? false, MouldingBase = kitBase, OuterMdfMm = outerMdf, InnerMdfMm = innerMdf };
+            // настройки могли не измениться (та же дверь перечитана), а накладки или фурнитура в модели — да
+            foreach (string leafProperty in new[] { nameof(HasMdf), nameof(HasLeafTotal), nameof(LeafTotalMm), nameof(LeafWarns), nameof(LeafDetail) })
+                OnPropertyChanged(leafProperty);
+            if (LeafWarns) AddLog($"Тип «{item.Name}»: " + LeafDetail.Replace(Environment.NewLine, " "), LogLevel.Warn);
             Stage("конфигурация двери");
             Stage("покраска");
             ExternalName = item.Name;

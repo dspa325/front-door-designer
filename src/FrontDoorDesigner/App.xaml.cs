@@ -11,6 +11,10 @@ public partial class App : Application
     /// <summary>Запуск без окна: только команда вырезов в активной сборке SolidWorks — так её вызывает макрос.</summary>
     public const string CutsArgument = "--cuts";
 
+    /// <summary>Запуск без окна, для проверки: толщина полотна показанной двери активной сборки — в журнал. С двумя числами
+    /// («--leaf 16 12») — сначала записать накладки МДФ такой толщины, снаружи и изнутри. Модель не сохраняется.</summary>
+    public const string LeafArgument = "--leaf";
+
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
@@ -19,10 +23,48 @@ public partial class App : Application
             Shutdown(await RunCutsAsync());
             return;
         }
+        if (e.Args.Contains(LeafArgument, StringComparer.OrdinalIgnoreCase))
+        {
+            Shutdown(await RunLeafAsync(e.Args));
+            return;
+        }
         Services.UiWatchdog.Start(Dispatcher);   // паузы окна — в журнал
         ShutdownMode = ShutdownMode.OnMainWindowClose;
         MainWindow = new MainWindow();
         MainWindow.Show();
+    }
+
+    // без окон и сообщений: всё в журнал — команду запускают из скрипта
+    private static async Task<int> RunLeafAsync(string[] args)
+    {
+        var sw = new SolidWorksService();
+        try
+        {
+            await sw.ConnectAsync(mayStart: false);
+            string top = (await sw.GetTypesAsync()).Document;
+            var sheets = args.Select(a => int.TryParse(a, out int mm) ? mm : 0).Where(mm => mm > 0).ToList();
+            if (sheets.Count == 2)
+            {
+                var written = await sw.ApplyLeafMdfAsync(top, sheets[0], sheets[1]);
+                Journal.Append(written.Errors.Count > 0 ? "Error" : "Info", $"--leaf · МДФ {sheets[0]} / {sheets[1]}: записано {written.Written}, без изменений {written.Same}, " +
+                               $"накладок {written.Documents}, перестроение {written.Rebuild.TotalSeconds:0.0} с. {string.Join("; ", written.Errors)}");
+            }
+            var leaf = await sw.ReadLeafAsync(top);
+            if (leaf is null) Journal.Append("Info", $"--leaf · «{top}»: накладок МДФ в показанной двери нет.");
+            else
+            {
+                var thickness = new Model.LeafThickness(leaf.MetalMm, leaf.OuterMdfMm, leaf.InnerMdfMm);
+                Journal.Append("Info", $"--leaf · «{top}»: " + Localization.LeafText.Describe(Localization.Strings.Instance, thickness,
+                                           Model.HardwareFit.Check(thickness, leaf.Installed)).Replace(Environment.NewLine, " ") +
+                                       $" Стоит: {string.Join(", ", leaf.Installed)}.");
+            }
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            Journal.Append("Error", "--leaf: " + ex.Message);
+            return 2;
+        }
     }
 
     private static async Task<int> RunCutsAsync()

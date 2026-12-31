@@ -43,4 +43,6 @@ public sealed record DoorConfiguration
     public MouldingBase MouldingBase { get; init; } = MouldingBase.Strip;   // основа комплекта: монтажная планка или стартовый брус
     public double StripMetalMm { get; init; } = Dobor.DefaultMetalMm;   // металл планки (U-профиль)
     public double DoborWidthMm { get; init; } = Dobor.DefaultWidthMm;   // ширина добора
+    public int OuterMdfMm { get; init; } = LeafThickness.DefaultMdfMm;   // накладка МДФ снаружи, толщина листа
+    public int InnerMdfMm { get; init; } = LeafThickness.DefaultMdfMm;   // накладка МДФ изнутри
 }

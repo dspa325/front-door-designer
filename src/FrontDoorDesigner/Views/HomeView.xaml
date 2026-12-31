@@ -365,6 +365,88 @@
             </Button>
         </StackPanel>
 
+        <!-- толщина полотна — справа от двери: листы МДФ снаружи и изнутри («+ / −» — соседний лист ряда), под ними вся толщина
+             полотна. Штатная фурнитура (болты накладки, квадрат ручки, цилиндр) к толщине не подходит — толщина оранжевая со
+             знаком, подсказка говорит, что и на сколько (пользователь, 31.12.2026: «предупреждение типа короткие болты») -->
+        <StackPanel x:Name="MdfBar" Width="92" HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="Hidden"
+                    Opacity="0" IsHitTestVisible="False" MouseLeave="OnSizeBarLeave" IsKeyboardFocusWithinChanged="OnSizeBarFocus">
+            <StackPanel.RenderTransform>
+                <TranslateTransform X="12" />
+            </StackPanel.RenderTransform>
+            <StackPanel>
+                <StackPanel.Style>
+                    <Style TargetType="StackPanel">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding HasMdf}" Value="False">
+                                <Setter Property="Visibility" Value="Hidden" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </StackPanel.Style>
+                <Button Style="{StaticResource H.Float}" Width="50" Height="34" Margin="0,0,0,0" Click="OnOuterMdfUp"
+                        ToolTip="{Binding [mdf.thicker], Source={x:Static loc:Strings.Instance}}" AutomationProperties.Name="МДФ снаружи: толще">
+                    <ui:StrokeIcon Data="{StaticResource I.Plus}" Width="22" Height="22" Thickness="2.4" />
+                </Button>
+                <TextBlock FontSize="14" Foreground="#5C5E62" TextAlignment="Center" Margin="0,2,0,0"
+                           ToolTip="{Binding [mdf.outer], Source={x:Static loc:Strings.Instance}}"><TextBlock.Text><MultiBinding Converter="{StaticResource Fmt}"><Binding Path="[fmt.mm]" Source="{x:Static loc:Strings.Instance}" /><Binding Path="OuterMdfMm" /></MultiBinding></TextBlock.Text></TextBlock>
+                <TextBlock FontSize="11" Foreground="{StaticResource H.Mute}" TextAlignment="Center" Margin="0,0,0,2"
+                           Text="{Binding [mdf.outer.short], Source={x:Static loc:Strings.Instance}}" ToolTip="{Binding [mdf.outer], Source={x:Static loc:Strings.Instance}}" />
+                <Button Style="{StaticResource H.Float}" Width="50" Height="34" Click="OnOuterMdfDown"
+                        ToolTip="{Binding [mdf.thinner], Source={x:Static loc:Strings.Instance}}" AutomationProperties.Name="МДФ снаружи: тоньше">
+                    <ui:StrokeIcon Data="{StaticResource I.Minus}" Width="22" Height="22" Thickness="2.4" />
+                </Button>
+                <Button Style="{StaticResource H.Float}" Width="50" Height="34" Margin="0,12,0,0" Click="OnInnerMdfUp"
+                        ToolTip="{Binding [mdf.thicker], Source={x:Static loc:Strings.Instance}}" AutomationProperties.Name="МДФ изнутри: толще">
+                    <ui:StrokeIcon Data="{StaticResource I.Plus}" Width="22" Height="22" Thickness="2.4" />
+                </Button>
+                <TextBlock FontSize="14" Foreground="#5C5E62" TextAlignment="Center" Margin="0,2,0,0"
+                           ToolTip="{Binding [mdf.inner], Source={x:Static loc:Strings.Instance}}"><TextBlock.Text><MultiBinding Converter="{StaticResource Fmt}"><Binding Path="[fmt.mm]" Source="{x:Static loc:Strings.Instance}" /><Binding Path="InnerMdfMm" /></MultiBinding></TextBlock.Text></TextBlock>
+                <TextBlock FontSize="11" Foreground="{StaticResource H.Mute}" TextAlignment="Center" Margin="0,0,0,2"
+                           Text="{Binding [mdf.inner.short], Source={x:Static loc:Strings.Instance}}" ToolTip="{Binding [mdf.inner], Source={x:Static loc:Strings.Instance}}" />
+                <Button Style="{StaticResource H.Float}" Width="50" Height="34" Click="OnInnerMdfDown"
+                        ToolTip="{Binding [mdf.thinner], Source={x:Static loc:Strings.Instance}}" AutomationProperties.Name="МДФ изнутри: тоньше">
+                    <ui:StrokeIcon Data="{StaticResource I.Minus}" Width="22" Height="22" Thickness="2.4" />
+                </Button>
+                <StackPanel Margin="0,14,0,0" Background="Transparent" ToolTip="{Binding LeafDetail}" ToolTipService.ShowDuration="30000">
+                    <StackPanel.Style>
+                        <Style TargetType="StackPanel">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding HasLeafTotal}" Value="False">
+                                    <Setter Property="Visibility" Value="Hidden" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </StackPanel.Style>
+                    <TextBlock Text="⚠" FontFamily="Segoe UI Symbol" FontSize="17" Foreground="#F5A623" TextAlignment="Center">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding LeafWarns}" Value="False">
+                                        <Setter Property="Visibility" Value="Hidden" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <TextBlock FontSize="14" TextAlignment="Center">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Foreground" Value="#5C5E62" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding LeafWarns}" Value="True">
+                                        <Setter Property="Foreground" Value="#F5A623" />
+                                        <Setter Property="FontWeight" Value="SemiBold" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                        <TextBlock.Text><MultiBinding Converter="{StaticResource Fmt}"><Binding Path="[fmt.mm]" Source="{x:Static loc:Strings.Instance}" /><Binding Path="LeafTotalMm" /></MultiBinding></TextBlock.Text>
+                    </TextBlock>
+                    <TextBlock FontSize="11" Foreground="{StaticResource H.Mute}" TextAlignment="Center" Text="{Binding [leaf.short], Source={x:Static loc:Strings.Instance}}" />
+                </StackPanel>
+            </StackPanel>
+        </StackPanel>
+
         <!-- справа сверху: кнопка питания — закрыть программу (вместо «свернуть / развернуть / закрыть»); поверх всех слоёв.
              Без индикатора обмена (пользователь, 16.11.2026: обмен показывает индикатор связи у названия); закрытие само
              дожидается идущей записи -->

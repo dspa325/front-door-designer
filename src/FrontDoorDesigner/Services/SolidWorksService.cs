@@ -30,6 +30,10 @@ public sealed class SwCallException : Exception
 /// записать некуда, и в модель ничего не пишется (24.12.2026: приложение сообщало «размер записан», меняя только документы других типов).</summary>
 public sealed record SwSizeResult(int Written, int Same, int Documents, TimeSpan Rebuild, IReadOnlyList<string> Errors, int Shown);
 
+/// <summary>Толщина полотна показанной двери по модели, мм: накладки МДФ и металл между ними (NaN — не прочитан: накладки стоят
+/// не в сборке «Накладки»). Installed — включённые компоненты верхней сборки: по ним видно, какая фурнитура стоит.</summary>
+public sealed record SwLeaf(double MetalMm, double OuterMdfMm, double InnerMdfMm, IReadOnlyList<string> Installed);
+
 /// <summary>Конфигурации активной сборки — типы дверей.</summary>
 /// <summary>Конфигурации верхней сборки; Components — имена компонентов верхнего уровня (по ним видно, для каких типов
 /// дверь уже есть: «2-ПК-63-мм-1» → «2 ПК 63 мм»).</summary>
@@ -411,6 +415,87 @@ public sealed partial class SolidWorksService
         }
         return new SwSizeResult(written, same, documents, clock.Elapsed, errors, shownPaths.Count);
     });
+
+    /// <summary>Толщина полотна показанной двери по модели: накладки МДФ — размер «D1@Основа» деталей «Зовнішня» и «Внутрішня» в
+    /// тех конфигурациях, которыми они стоят в двери; металл — зазор между тылами накладок («D1@Расстояние1» сборки «Накладки»).
+    /// Накладок в показанной двери нет — null. Только чтение.</summary>
+    public Task<SwLeaf?> ReadLeafAsync(string topDocument) => Run<SwLeaf?>(() =>
+    {
+        var app = (SldWorks)(_app ?? throw new InvalidOperationException("Нет подключения к SolidWorks."));
+        var top = ((object)app.GetDocuments() as object[] ?? Array.Empty<object>()).Cast<ModelDoc2>()
+            .FirstOrDefault(d => IsDocument(d.GetPathName() ?? "", topDocument));
+        if (top is null) return null;
+        var (outer, inner, panels, installed) = LeafComponents(top);
+        if (outer is null || inner is null) return null;
+        double outerMm = InOwnConfiguration(outer, LeafThickness.PanelDimension), innerMm = InOwnConfiguration(inner, LeafThickness.PanelDimension);
+        if (!double.IsFinite(outerMm) || !double.IsFinite(innerMm)) return null;
+        return new SwLeaf(panels is null ? double.NaN : InOwnConfiguration(panels, LeafThickness.MetalDimension), outerMm, innerMm, installed);
+    });
+
+    /// <summary>Толщина накладок МДФ — в модель: размер «D1@Основа» деталей «Зовнішня» и «Внутрішня» показанной двери, во все
+    /// конфигурации детали (как размер двери: толщина листа — свойство заказа, а не типа), затем верхняя сборка перестраивается.
+    /// Накладки и фурнитура идут за толщиной сами: в модели комплекты стоят на гранях МДФ. Модель не сохраняется.
+    /// Documents — найдено накладок (0 — в показанной двери их нет).</summary>
+    public Task<SwSizeResult> ApplyLeafMdfAsync(string topDocument, double outerMm, double innerMm) => Run(() =>
+    {
+        var app = (SldWorks)(_app ?? throw new InvalidOperationException("Нет подключения к SolidWorks."));
+        var top = ((object)app.GetDocuments() as object[] ?? Array.Empty<object>()).Cast<ModelDoc2>()
+                      .FirstOrDefault(d => IsDocument(d.GetPathName() ?? "", topDocument))
+                  ?? throw new InvalidOperationException($"В SolidWorks не открыта сборка «{topDocument}».");
+        var (outer, inner, _, _) = LeafComponents(top);
+        int written = 0, same = 0, documents = 0;
+        foreach (var (component, value) in new (Component2?, double)[] { (outer, outerMm), (inner, innerMm) })
+        {
+            if (component is null || (object)component.GetModelDoc2() is not ModelDoc2 doc ||
+                (object)doc.Parameter(LeafThickness.PanelDimension) is not Dimension dim) continue;
+            documents++;
+            if (Math.Abs(InOwnConfiguration(component, LeafThickness.PanelDimension) - value) < 0.0005) { same++; continue; }
+            // 2 = swSetValue_InAllConfigurations; 0 — успех
+            int status = dim.SetSystemValue3(value / 1000, 2, null);
+            if (status != 0) throw new InvalidOperationException($"SolidWorks не принял толщину МДФ {value} мм в «{doc.GetTitle()}» (код {status}).");
+            written++;
+        }
+        var errors = new List<string>();
+        var clock = Stopwatch.StartNew();
+        if (written > 0)
+        {
+            top.ForceRebuild3(false);
+            foreach (var feature in ((object)top.FeatureManager.GetFeatures(false) as object[] ?? Array.Empty<object>()).Cast<Feature>())
+            {
+                if (feature.IsSuppressed()) continue;
+                int code = feature.GetErrorCode2(out bool warning);
+                if (code != 0) errors.Add($"{feature.Name} ({(warning ? "предупреждение" : "ошибка")}, код {code})");
+            }
+        }
+        return new SwSizeResult(written, same, documents, clock.Elapsed, errors, documents);
+    });
+
+    // накладки МДФ показанной двери (по имени файла детали), их сборка и включённые компоненты верхнего уровня
+    private static (Component2? Outer, Component2? Inner, Component2? Panels, List<string> Installed) LeafComponents(ModelDoc2 top)
+    {
+        Component2? outer = null, inner = null, panels = null;
+        var installed = new List<string>();
+        foreach (var component in ((object)((AssemblyDoc)top).GetComponents(false) as object[] ?? Array.Empty<object>()).OfType<Component2>())
+        {
+            if (component.IsSuppressed()) continue;
+            string name = component.Name2 ?? "", file = System.IO.Path.GetFileName(component.GetPathName() ?? "");
+            if (!name.Contains('/')) installed.Add(name);
+            if (PartName.Same(file, LeafThickness.OuterPart)) outer ??= component;
+            else if (PartName.Same(file, LeafThickness.InnerPart)) inner ??= component;
+            else if (PartName.Same(file, LeafThickness.PanelsAssembly)) panels ??= component;
+        }
+        return (outer, inner, panels, installed);
+    }
+
+    // размер документа компонента в той конфигурации, которой компонент стоит в двери, мм; не прочитался — NaN
+    private static double InOwnConfiguration(Component2 component, string dimension)
+    {
+        if ((object)component.GetModelDoc2() is not ModelDoc2 doc || (object)doc.Parameter(dimension) is not Dimension dim) return double.NaN;
+        // 3 — указанные конфигурации; конфигурация, которую в этом сеансе ещё не показывали, отвечает нулём — тогда активная
+        double value = (object)dim.GetSystemValue3(3, new[] { component.ReferencedConfiguration }) is double[] { Length: > 0 } listed ? listed[0] : 0;
+        if (value <= 0) value = dim.SystemValue;
+        return value > 0 ? Math.Round(value * 1000, 3) : double.NaN;
+    }
 
     /// <summary>Вырезы деталей показанной двери — под установленную фурнитуру (<see cref="CutSync"/>). Модель не сохраняется.
     /// topDocument пуст — активная сборка (так запускает макрос SolidWorks).</summary>
