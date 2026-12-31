@@ -32,7 +32,7 @@ public sealed record SwSizeResult(int Written, int Same, int Documents, TimeSpan
 
 /// <summary>Толщина полотна показанной двери по модели, мм: накладки МДФ и металл между ними (NaN — не прочитан: накладки стоят
 /// не в сборке «Накладки»). Hardware — стоящая фурнитура и её место относительно полотна.</summary>
-public sealed record SwLeaf(double MetalMm, double OuterMdfMm, double InnerMdfMm, LeafHardware Hardware);
+public sealed record SwLeaf(double BetweenMm, double OuterMdfMm, double InnerMdfMm, LeafHardware Hardware);
 
 /// <summary>Конфигурации активной сборки — типы дверей.</summary>
 /// <summary>Конфигурации верхней сборки; Components — имена компонентов верхнего уровня (по ним видно, для каких типов
@@ -417,7 +417,7 @@ public sealed partial class SolidWorksService
     });
 
     /// <summary>Толщина полотна показанной двери по модели: накладки МДФ — размер «D1@Основа» деталей «Зовнішня» и «Внутрішня» в
-    /// тех конфигурациях, которыми они стоят в двери; металл — зазор между тылами накладок («D1@Расстояние1» сборки «Накладки»).
+    /// тех конфигурациях, которыми они стоят в двери; просвет между тылами накладок — («D1@Расстояние1» сборки «Накладки»).
     /// Накладок в показанной двери нет — null. Только чтение.</summary>
     public Task<SwLeaf?> ReadLeafAsync(string topDocument) => Run<SwLeaf?>(() =>
     {
@@ -429,7 +429,7 @@ public sealed partial class SolidWorksService
         if (outer is null || inner is null) return null;
         double outerMm = InOwnConfiguration(outer, LeafThickness.PanelDimension), innerMm = InOwnConfiguration(inner, LeafThickness.PanelDimension);
         if (!double.IsFinite(outerMm) || !double.IsFinite(innerMm)) return null;
-        return new SwLeaf(panels is null ? double.NaN : InOwnConfiguration(panels, LeafThickness.MetalDimension), outerMm, innerMm,
+        return new SwLeaf(panels is null ? double.NaN : InOwnConfiguration(panels, LeafThickness.BetweenDimension), outerMm, innerMm,
                           HardwareSeats(outer, inner, outerMm, innerMm, installed, locks));
     });
 

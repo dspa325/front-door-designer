@@ -10,7 +10,7 @@ public static class LeafText
 {
     public static string Describe(Strings strings, LeafThickness leaf, IReadOnlyList<HardwareFit.Note> notes)
     {
-        var lines = new List<string> { strings.Format("leaf.total", leaf.TotalMm, leaf.MetalMm, leaf.OuterMdfMm, leaf.InnerMdfMm) };
+        var lines = new List<string> { strings.Format("leaf.total", leaf.TotalMm, leaf.MetalMm, leaf.OuterMdfMm, leaf.InnerMdfMm, leaf.RecessMm) };
         lines.Add(notes.Any(n => n.Warns) ? strings.Format("leaf.design", HardwareFit.DesignLeafMm) : strings["leaf.fits"]);
         lines.AddRange(notes.Select(n => (n.Warns ? "⚠ " : "• ") + Line(strings, n)));
         return string.Join(Environment.NewLine, lines);
@@ -20,7 +20,7 @@ public static class LeafText
     public static string Line(Strings strings, HardwareFit.Note note) => note.Item switch
     {
         HardwareFit.Item.Bolts => note.Warns ? strings.Format("leaf.bolts.short", note.NeedMm, HardwareFit.BoltMm, note.OffMm, note.BuyMm)
-                                             : strings.Format("leaf.bolts.ok", note.NeedMm, HardwareFit.BoltMm),
+            : note.NeedMm > HardwareFit.BoltMm - 1 ? strings.Format("leaf.bolts.fits", HardwareFit.BoltMm) : strings.Format("leaf.bolts.ok", note.NeedMm, HardwareFit.BoltMm),
         HardwareFit.Item.Spindle => strings.Format("leaf.spindle", note.NeedMm, note.BuyMm),
         HardwareFit.Item.LatchRod => note.OffMm == 0 ? strings.Format("leaf.latch.ok", HardwareFit.LatchRodMm)
             : strings.Format(note.OffMm > 0 ? "leaf.latch.short" : "leaf.latch.long", HardwareFit.LatchRodMm, Math.Abs(note.OffMm), note.NeedMm),

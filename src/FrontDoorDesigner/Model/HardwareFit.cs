@@ -18,16 +18,18 @@ public sealed record LeafHardware(IReadOnlyList<string> Installed, double? LockO
 public sealed record CylinderPlate(string Name, double OutsideMm, double InsideMm);
 
 /// <summary>Какая фурнитура нужна полотну такой толщины и подходит ли штатная (пользователь, 31.12.2026: «в приложении сделать
-/// предупреждение типа короткие болты»). Комплекты в модели нарисованы под полотно 80 мм (дверь 100: металл 60 + МДФ 10 + 10).
+/// предупреждение типа короткие болты»). Комплекты в модели нарисованы под полотно двери 100 — 75,4 мм (металл 60,
+/// МДФ 10 + 10, внутренняя утоплена на 4,6).
 /// Сами детали модель не удлиняет (они покупные) — приложение называет нужную длину и ближайшую покупную.</summary>
 public static class HardwareFit
 {
     /// <summary>Полотно, под которое нарисованы комплекты, и допуск: в его пределах штатная фурнитура подходит.</summary>
-    public const double DesignLeafMm = 80, ToleranceMm = 2;
+    public const double DesignLeafMm = 75.4, ToleranceMm = 2;
 
-    /// <summary>Болты накладки SAP 101/13: штатный М5×109; в модели при полотне 80 болт от головки до конца — 94 мм (заходит во
-    /// внутреннюю накладку на 8 мм), лишнее отрезают. Полотно толще — нужно длиннее на ту же разницу.</summary>
-    public const double BoltMm = 109, BoltAtDesignMm = 94;
+    /// <summary>Болты накладки SAP 101/13: штатный М5×109; в модели двери 100 болт от головки до конца — 89,4 мм (заходит во
+    /// внутреннюю накладку на 8 мм), лишнее отрезают. Полотно толще — нужно длиннее на ту же разницу; нехватка до 2 мм — не помеха:
+    /// болт держится в накладке шестью миллиметрами резьбы.</summary>
+    public const double BoltMm = 109, BoltAtDesignMm = 89.4;
 
     /// <summary>Квадрат ручки: на сколько он заходит в каждую ручку. В модели квадрата нет — принято 20 мм.</summary>
     public const double SpindleGripMm = 20;
@@ -55,7 +57,8 @@ public static class HardwareFit
     /// штатная деталь короче (плюс) или длиннее (минус) нужного, 0 — подходит. Цилиндр — стороны OuterMm / InnerMm от оси.</summary>
     public sealed record Note(Item Item, double OffMm, double NeedMm = 0, int BuyMm = 0, int OuterMm = 0, int InnerMm = 0)
     {
-        public bool Warns => OffMm != 0;
+        // длинный квадрат поворотника просто подрезают, как и болт, — это не помеха
+        public bool Warns => Item == Item.LatchRod ? OffMm > 0 : OffMm != 0;
     }
 
     /// <summary>Ближайшая покупная длина не короче нужной.</summary>
@@ -74,8 +77,8 @@ public static class HardwareFit
         if (Has(BoltKit))
         {
             // болт длиннее нужного укорачивают — это не помеха; короче — не достанет до внутренней накладки
-            double need = BoltAtDesignMm + delta, off = Math.Round(need - BoltMm, 1);
-            notes.Add(new Note(Item.Bolts, off > 0 ? off : 0, need, Buy(need)));
+            double need = Math.Round(BoltAtDesignMm + delta, 1), off = Math.Round(need - BoltMm, 1);
+            notes.Add(new Note(Item.Bolts, off > ToleranceMm ? off : 0, need, Buy(need)));
         }
         if (Has(HandleKit))
         {
@@ -85,7 +88,7 @@ public static class HardwareFit
         if (Has(LatchKit) && hardware.LatchInnerMm is double latch)
         {
             // не достаёт до дальней стороны поводка — короткий; упирается в наружную обшивку — длинный
-            double least = latch + leaf.InnerMdfMm + LatchCamHalfMm, most = leaf.MetalMm + leaf.InnerMdfMm - OuterSkinMm;
+            double least = latch + leaf.InnerMdfMm + LatchCamHalfMm, most = leaf.BetweenMm + leaf.InnerMdfMm - OuterSkinMm;
             double off = LatchReachMm < least ? least - LatchReachMm : LatchReachMm > most ? most - LatchReachMm : 0;
             off = Math.Round(off, 1);
             notes.Add(new Note(Item.LatchRod, off, LatchRodMm + off));

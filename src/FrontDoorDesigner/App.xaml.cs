@@ -53,7 +53,7 @@ public partial class App : Application
             if (leaf is null) Journal.Append("Info", $"--leaf · «{top}»: накладок МДФ в показанной двери нет.");
             else
             {
-                var thickness = new Model.LeafThickness(leaf.MetalMm, leaf.OuterMdfMm, leaf.InnerMdfMm);
+                var thickness = new Model.LeafThickness(leaf.BetweenMm, leaf.OuterMdfMm, leaf.InnerMdfMm);
                 Journal.Append("Info", $"--leaf · «{top}»: " + Localization.LeafText.Describe(Localization.Strings.Instance, thickness,
                                            Model.HardwareFit.Check(thickness, leaf.Hardware)).Replace(Environment.NewLine, " ") +
                                        $" Место: замок {leaf.Hardware.LockOuterMm:0.0} / {leaf.Hardware.LockInnerMm:0.0}, задвижка {leaf.Hardware.LatchInnerMm:0.0}, " +

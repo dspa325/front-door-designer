@@ -270,8 +270,14 @@ public sealed class CutSync
         {
             int count = equations.GetCount();
             equations.Add3(-1, equation, false, AllConfigurations, null);
-            // сразу после создания элемента SolidWorks иногда отвечает отказом — вторая попытка в конец списка проходит
-            if (equations.GetCount() == count) equations.Add3(count, equation, false, AllConfigurations, null);
+            // сразу после создания элемента SolidWorks иногда отвечает отказом — следующая попытка, в конец списка, проходит; когда
+            // памяти мало, он занят дольше (01.01.2027: замок 12.11 остался без выреза после двух отказов подряд) — ждём до 1,5 с
+            foreach (int pause in new[] { 0, 100, 200, 400, 800 })
+            {
+                if (equations.GetCount() > count) break;
+                if (pause > 0) System.Threading.Thread.Sleep(pause);
+                equations.Add3(count, equation, false, AllConfigurations, null);
+            }
             if (equations.GetCount() > count) continue;
             problems.Add($"{title}: «{sample.Name}» — не принята формула {equation}");
             return false;

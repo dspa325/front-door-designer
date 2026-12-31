@@ -398,7 +398,7 @@ public sealed partial class MainViewModel : ObservableObject
     // ===== Толщина полотна: накладки МДФ =====
     // металл полотна и стоящая фурнитура — по модели (читаются вместе с типом); накладок в показанной двери нет — _hasMdf = false
     private bool _hasMdf;
-    private double? _leafMetalMm;
+    private double? _leafBetweenMm;
     private LeafHardware _hardware = LeafHardware.None;
     // толщина накладок в модели на момент чтения типа и после каждой удачной записи
     private (int Outer, int Inner)? _modelMdf;
@@ -411,7 +411,7 @@ public sealed partial class MainViewModel : ObservableObject
     public int InnerMdfMm => Config.InnerMdfMm;
 
     /// <summary>Толщина полотна: металл и обе накладки; металл не прочитан — null (тогда и предупреждений нет).</summary>
-    public LeafThickness? Leaf => _hasMdf && _leafMetalMm is double metal ? new LeafThickness(metal, Config.OuterMdfMm, Config.InnerMdfMm) : null;
+    public LeafThickness? Leaf => _hasMdf && _leafBetweenMm is double between ? new LeafThickness(between, Config.OuterMdfMm, Config.InnerMdfMm) : null;
 
     public bool HasLeafTotal => Leaf is not null;
 
@@ -979,7 +979,7 @@ public sealed partial class MainViewModel : ObservableObject
             var leafRead = await _sw.ReadLeafAsync(_typesDocument);
             Stage("толщина");
             _hasMdf = leafRead is not null;
-            _leafMetalMm = leafRead is { } metalRead && double.IsFinite(metalRead.MetalMm) ? metalRead.MetalMm : null;
+            _leafBetweenMm = leafRead is { } betweenRead && double.IsFinite(betweenRead.BetweenMm) ? betweenRead.BetweenMm : null;
             _hardware = leafRead?.Hardware ?? LeafHardware.None;
             int outerMdf = leafRead is null ? basis.OuterMdfMm : (int)Math.Round(leafRead.OuterMdfMm),
                 innerMdf = leafRead is null ? basis.InnerMdfMm : (int)Math.Round(leafRead.InnerMdfMm);
