@@ -510,10 +510,11 @@ public sealed partial class SolidWorksService
         return new SwSizeResult(written, same, documents, clock.Elapsed, errors, documents);
     });
 
-    /// <summary>Замки показанной двери — на выбранные: конфигурация сборок «Осн. замок» и «Доп. замок» в активной конфигурации верхней
-    /// сборки. Накладка доп. замка, стоявшая под замок другого рода, возвращается к штатной (<see cref="LockChoice.PlateFits"/>).
+    /// <summary>Детали показанной двери — на выбранные, все в активной конфигурации верхней сборки (у других типов дверей ничего не меняется).
+    /// Замок и лиштва — конфигурацией своей сборки; накладка доп. замка — переменной модели, основного — включённым комплектом.
+    /// Накладка, стоявшая под замок другого рода, возвращается к штатной (<see cref="LockChoice.PlateFits"/>).
     /// Вырезы не трогает — их сверяет <see cref="CutSync"/>. Модель не сохраняется.</summary>
-    public Task<SwSizeResult> ApplyLocksAsync(string topDocument, string configuration, IReadOnlyList<LockOption> locks) => Run(() =>
+    public Task<SwSizeResult> ApplySwapAsync(string topDocument, string configuration, IReadOnlyList<SwapOption> wanted) => Run(() =>
     {
         var app = (SldWorks)(_app ?? throw new InvalidOperationException("Нет подключения к SolidWorks."));
         var top = ((object)app.GetDocuments() as object[] ?? Array.Empty<object>()).Cast<ModelDoc2>()
@@ -524,36 +525,66 @@ public sealed partial class SolidWorksService
         var assembly = (AssemblyDoc)top;
         var components = ((object)assembly.GetComponents(true) as object[] ?? Array.Empty<object>()).OfType<Component2>().ToList();
         // сначала найти всё, потом менять: половина выбора в модель не попадает
-        var plan = new List<(Component2 Component, LockOption Option)>();
-        foreach (var option in locks)
-        {
-            string name = LockChoice.ComponentOf(option.Place);
-            var component = components.FirstOrDefault(c => ComponentSwitch.IsInstanceOf(c.Name2 ?? "", name) && !c.IsSuppressed())
-                            ?? throw new InvalidOperationException($"В двери нет сборки «{name}».");
-            var names = component.GetModelDoc2() is { } doc ? (object)((ModelDoc2)doc).GetConfigurationNames() as string[] : null;
-            if (names?.Contains(option.Configuration) != true) throw new InvalidOperationException($"В «{name}» нет конфигурации «{option.Configuration}».");
-            plan.Add((component, option));
-        }
-        int written = 0, same = 0;
+        var changes = new List<Func<bool>>();   // true — модель изменена
+        bool kitsLeave = false;
+        foreach (var option in wanted.OrderBy(o => o.Slot))
+            switch (option)
+            {
+                case LockOption own:
+                {
+                    var component = OnDoor(LockChoice.ComponentOf(own.Place), own.Configuration);
+                    kitsLeave |= component.ReferencedConfiguration != own.Configuration;
+                    changes.Add(() =>
+                    {
+                        if (!Refer(component, own.Configuration)) return false;
+                        if (own.Place == LockPlace.Extra) KeepPlate(top.GetEquationMgr(), own.Kind, active);
+                        return true;
+                    });
+                    break;
+                }
+                case TrimOption trim:
+                {
+                    var component = OnDoor(TrimChoice.Component, trim.Configuration);
+                    changes.Add(() => Refer(component, trim.Configuration));
+                    break;
+                }
+                case PlateOption { Place: LockPlace.Main } plate:
+                {
+                    var kits = PlateChoice.Main.Select(o => (Option: o, Component: components.FirstOrDefault(c => string.Equals(c.Name2, o.Component, StringComparison.OrdinalIgnoreCase))
+                                                             ?? throw new InvalidOperationException($"В двери нет комплекта «{o.Component}»."))).ToList();
+                    kitsLeave = true;
+                    changes.Add(() =>
+                    {
+                        bool any = false;
+                        foreach (var (kit, component) in kits.OrderBy(k => k.Option == plate))   // сначала погасить прежний
+                        {
+                            bool show = kit == plate;
+                            if (component.IsSuppressed() != show) continue;
+                            component.SetSuppression2(show ? 2 : 0);   // swComponentFullyResolved / swComponentSuppressed
+                            if (component.IsSuppressed() == show) throw new InvalidOperationException($"SolidWorks не переключил «{kit.Component}».");
+                            any = true;
+                        }
+                        return any;
+                    });
+                    break;
+                }
+                case PlateOption plate:
+                    kitsLeave = true;
+                    changes.Add(() => SetPlate(top.GetEquationMgr(), plate.Number, active));
+                    break;
+            }
+        int written = 0;
         var clock = Stopwatch.StartNew();
         _wrongBeforeSwap = FeatureErrors(top);
-        var held = plan.Any(p => p.Component.ReferencedConfiguration != p.Option.Configuration)
-            ? HoldDocuments(app, components.Where(c => LockChoice.IsPlateKit(c.Name2 ?? "") && !c.IsSuppressed()))
-            : new List<ModelDoc2>();
+        var held = kitsLeave ? HoldDocuments(app, components.Where(c => LockChoice.IsPlateKit(c.Name2 ?? "") && !c.IsSuppressed())) : new List<ModelDoc2>();
         try
         {
-            foreach (var (component, option) in plan)
-            {
-                if (component.ReferencedConfiguration == option.Configuration) { same++; continue; }
-                component.ReferencedConfiguration = option.Configuration;
-                if (component.ReferencedConfiguration != option.Configuration) throw new InvalidOperationException($"SolidWorks не принял «{option.Configuration}».");
-                written++;
-                if (option.Place == LockPlace.Extra) KeepPlate(top.GetEquationMgr(), option.Kind);
-            }
+            foreach (var change in changes)
+                if (change()) written++;
             if (written > 0)
             {
-                // детали нового замка приходят облегчёнными, а номера в уравнениях доходят до накладки со второго перестроения. Обычного
-                // перестроения хватает: положения, размеры и ошибки те же, что после полного, а оно вдвое-втрое дольше (замер 25.12.2026)
+                // новые детали приходят облегчёнными, а номера в уравнениях доходят до накладки со второго перестроения. Обычного
+                // перестроения хватает: положения, размеры и ошибки те же, что после полного, а оно вдвое-втрое дольше (замер 31.12.2026)
                 top.EditRebuild3();
                 assembly.ResolveAllLightWeightComponents(false);
                 top.EditRebuild3();
@@ -561,7 +592,22 @@ public sealed partial class SolidWorksService
         }
         finally { HideHeld(held); }
         ForgetNames();
-        return new SwSizeResult(written, same, plan.Count, clock.Elapsed, Array.Empty<string>(), plan.Count);
+        return new SwSizeResult(written, changes.Count - written, changes.Count, clock.Elapsed, Array.Empty<string>(), changes.Count);
+
+        Component2 OnDoor(string name, string option)
+        {
+            var component = components.FirstOrDefault(c => ComponentSwitch.IsInstanceOf(c.Name2 ?? "", name) && !c.IsSuppressed())
+                            ?? throw new InvalidOperationException($"В двери нет сборки «{name}».");
+            var names = component.GetModelDoc2() is { } doc ? (object)((ModelDoc2)doc).GetConfigurationNames() as string[] : null;
+            return names?.Contains(option) == true ? component : throw new InvalidOperationException($"В «{name}» нет конфигурации «{option}».");
+        }
+
+        static bool Refer(Component2 component, string option)
+        {
+            if (component.ReferencedConfiguration == option) return false;
+            component.ReferencedConfiguration = option;
+            return component.ReferencedConfiguration == option ? true : throw new InvalidOperationException($"SolidWorks не принял «{option}».");
+        }
     });
 
     private List<string> _wrongBeforeSwap = new();
@@ -644,18 +690,33 @@ public sealed partial class SolidWorksService
     }
 
     // «Накладка доп. замка» выбрана под прежний замок (115 — цилиндр, 215 — сувальдный) — вернуть штатную: иначе замок останется без накладки
-    private static void KeepPlate(EquationMgr equations, LockKind kind)
+    private static void KeepPlate(EquationMgr equations, LockKind kind, string configuration)
+    {
+        if (PlateNumber(equations) is ({ } plate, _) && !LockChoice.PlateFits(plate, kind)) SetPlate(equations, LockChoice.StandardPlate, configuration);
+    }
+
+    // какая накладка выбрана переменной и в какой строке уравнений
+    private static (int? Plate, int Line) PlateNumber(EquationMgr equations)
     {
         string variable = $"\"{LockChoice.PlateVariable}\"";
         for (int i = 0; i < equations.GetCount(); i++)
         {
             string text = (equations.Equation[i] ?? "").Trim();
             if (!text.StartsWith(variable, StringComparison.Ordinal)) continue;
-            if (double.TryParse(text[(text.IndexOf('=') + 1)..].Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double plate)
-                && !LockChoice.PlateFits((int)Math.Round(plate), kind))
-                equations.SetEquationAndConfigurationOption(i, $"{variable} = {LockChoice.StandardPlate}", 2, null);   // 2 — все конфигурации
-            return;
+            return (double.TryParse(text[(text.IndexOf('=') + 1)..].Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double plate)
+                ? (int)Math.Round(plate) : null, i);
         }
+        return (null, -1);
+    }
+
+    // только в показанной двери: у других типов накладка своя
+    private static bool SetPlate(EquationMgr equations, int plate, string configuration)
+    {
+        var (now, line) = PlateNumber(equations);
+        if (line < 0) throw new InvalidOperationException($"В уравнениях нет переменной «{LockChoice.PlateVariable}».");
+        if (now == plate) return false;
+        equations.SetEquationAndConfigurationOption(line, $"\"{LockChoice.PlateVariable}\" = {plate}", 3, new[] { configuration });   // 3 — указанные конфигурации
+        return PlateNumber(equations).Plate == plate ? true : throw new InvalidOperationException($"SolidWorks не принял накладку {plate}.");
     }
 
     // накладки МДФ показанной двери (по имени файла детали), их сборка, включённые компоненты верхнего уровня и корпуса замков

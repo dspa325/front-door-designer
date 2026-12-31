@@ -232,4 +232,78 @@ public class HomeSectionTests
     [InlineData("Засувка-1", false)]
     public void Only_plate_kits_leave_the_door_with_a_lock(string component, bool leaves) =>
         Assert.Equal(leaves, LockChoice.IsPlateKit(component));
+
+    // Ловит: у накладки на двери не подсвечена её карточка — номер экземпляра или вариант «з чашкою» / «глибока» спутан с простым
+    [Fact]
+    public void Installed_plate_is_recognised()
+    {
+        Assert.All(PlateChoice.Main.Concat(PlateChoice.Extra), o => Assert.Equal(o, PlateChoice.Installed(o.Place, o.Component)));
+        Assert.Null(PlateChoice.Installed(LockPlace.Main, null));
+        Assert.Null(PlateChoice.Installed(LockPlace.Extra, "Комплект-SAP-102-25-старого-зразка-1"));
+        Assert.Equal("S.A.P. 115, з чашкою", HomeCallouts.PlateName("Комплект-SAP-115-Cuadro-BLACK-з-чашкою-2", Strings.Instance));
+        Assert.Equal("S.A.P. 206", HomeCallouts.PlateName("S.A.P. 206-1", Strings.Instance));
+    }
+
+    // Ловит: к замку предлагается накладка, которую уравнения модели к нему не поставят (замок останется голым), или нет «без накладки»
+    [Theory]
+    [InlineData(LockKind.Cylinder, "101 115 115c none")]
+    [InlineData(LockKind.Lever, "206 215 215g none")]
+    [InlineData(LockKind.None, "")]
+    public void Plates_follow_the_kind_of_the_lock(LockKind kind, string keys)
+    {
+        var offered = PlateChoice.Extra.Where(o => PlateChoice.Fits(o, kind)).ToList();
+        Assert.Equal(keys, string.Join(" ", offered.Select(o => o.Key)));
+        Assert.All(offered, o => Assert.True(LockChoice.PlateFits(o.Number, kind)));
+    }
+
+    // Ловит: стиль лиштвы не узнан по двери или контур выбранного стиля не такой, каким его построит модель (замер 31.12.2026)
+    [Theory]
+    [InlineData(TrimChoice.OnTop, 1034, 2000)]
+    [InlineData(TrimChoice.Between, 876, 2079)]
+    [InlineData(TrimChoice.Mitre, 1034, 2079)]
+    public void Trim_style_is_drawn_as_the_model_builds_it(string style, double top, double side)
+    {
+        var was = DoorParts.Of(Door());
+        Assert.Equal(TrimChoice.OnTop, TrimShapes.StyleOf(was)!.Configuration);
+        var option = TrimChoice.All.Single(o => o.Configuration == style);
+        // из любого стиля в любой: размеры не накапливают ошибку
+        foreach (var from in TrimChoice.All)
+        {
+            var parts = TrimShapes.With(TrimShapes.With(was, from), option);
+            Assert.Equal(option, TrimShapes.StyleOf(parts));
+            Assert.Equal(top, parts[DoorPart.TrimTop]!.Box.SizeX * 1000, 3);
+            Assert.Equal(side, parts[DoorPart.TrimLock]!.Box.SizeY * 1000, 3);
+            Assert.Equal(side, parts[DoorPart.TrimHinge]!.Box.SizeY * 1000, 3);
+            Assert.Equal(10, parts[DoorPart.TrimHinge]!.Box.Y * 1000, 3);
+            Assert.True(parts[DoorPart.TrimLock]!.Center.X < 0 && parts[DoorPart.TrimHinge]!.Center.X > 0);
+        }
+    }
+
+    [Fact]
+    public void Door_without_architrave_has_no_style() =>
+        Assert.Null(TrimShapes.StyleOf(DoorParts.Of(Fitted(new[] { Box("Накладки-1/Зовнішня-1", -434, 436, 11, 2006) }))));
+
+    // Ловит: у карточки накладки нет картинки, у накладки — контура, у замка — оси; контур встаёт мимо оси замка
+    [Fact]
+    public void Every_plate_has_a_picture_and_an_outline_on_the_lock_axis()
+    {
+        string folder = Path.Combine(Source(), "Assets", "hardware");
+        var store = JsonSerializer.Deserialize<PlateShapes.Store>(File.ReadAllText(Path.Combine(folder, "plates.json")))!;
+        var parts = DoorParts.Of(Door(Lever));
+        foreach (var own in LockChoice.Main.Concat(LockChoice.Extra).Where(o => o.Kind != LockKind.None))
+            foreach (var option in PlateChoice.For(own.Place).Where(o => PlateChoice.Fits(o, own.Kind)))
+            {
+                var part = option.Place == LockPlace.Main ? DoorPart.MainPlate : DoorPart.ExtraPlate;
+                var shown = PlateShapes.With(parts, option, own, store)[part];
+                if (option.Component is null) { Assert.Null(shown); continue; }
+                Assert.True(File.Exists(Path.Combine(folder, option.Picture + ".png")), option.Key);
+                Assert.Equal(option.Component, shown!.Component);
+                // ось цилиндра/ключа проходит через накладку: по ширине посередине, по высоте не дальше 9 мм от середины (замер в двери 100)
+                var axis = store.Axes[own.Configuration];
+                Assert.InRange(shown.Center.X * 1000 - (parts[DoorPart.OuterMdf]!.Box.X * 1000 + axis[0]), -0.5, 0.5);
+                Assert.InRange(shown.Center.Y * 1000 - axis[1], -9, 9);
+                Assert.False(shown.Drawing!.Lines.IsEmpty());
+                Assert.NotNull(shown.Drawing.Body);
+            }
+    }
 }

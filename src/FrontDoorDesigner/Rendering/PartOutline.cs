@@ -11,7 +11,11 @@ namespace FrontDoorDesigner.Rendering;
 public static class PartOutline
 {
     /// <summary>Lines — края граней, обращённых к зрителю (силуэт, отверстия, уступы); Fill — сами эти грани, для прозрачной заливки.</summary>
-    public sealed record Drawing(Geometry Lines, Geometry Fill);
+    public sealed record Drawing(Geometry Lines, Geometry Fill)
+    {
+        /// <summary>Цвет самой детали: на экране она уже новая, а сетки в сцене ещё нет; null — контур поверх сетки.</summary>
+        public Brush? Body { get; init; }
+    }
 
     public static Drawing Of(IEnumerable<RawMesh> meshes, Point3D origin)
     {

@@ -23,6 +23,9 @@ public sealed record PartBox(string Component, Rect3D Box, IReadOnlyList<RawMesh
 
     /// <summary>Готовый контур вместо сеток (<see cref="LockShapes"/>); null — снять с сеток.</summary>
     public PartOutline.Drawing? Drawing { get; init; }
+
+    /// <summary>Сетки, что стоят снаружи: у комплекта накладок — наружная половина, без внутренней и стяжных винтов.</summary>
+    public IReadOnlyList<RawMesh> FrontHalf => Meshes.Where(m => m.Triangles.Count > 0 && (m.Triangles.Min(p => p.Z) + m.Triangles.Max(p => p.Z)) / 2 > Center.Z + 0.005).ToList();
 }
 
 /// <summary>Где на двери стоят детали — по самой модели из SolidWorks, а не по таблице размеров: имена компонентов «Дизайнера»

@@ -353,7 +353,7 @@ public sealed partial class MainViewModel : ObservableObject
     public string? ExternalName
     {
         get => _externalName;
-        private set { if (Set(ref _externalName, value)) MarkLocks(); }
+        private set { if (Set(ref _externalName, value)) MarkCards(); }
     }
 
     // ===== Шаг 2: размеры =====

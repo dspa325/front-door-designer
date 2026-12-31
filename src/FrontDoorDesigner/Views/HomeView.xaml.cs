@@ -127,10 +127,10 @@ public partial class HomeView : UserControl
         ShowArrows(p.X >= 0 && p.Y >= 0 && p.X <= ActualWidth && p.Y <= ActualHeight);
     }
 
-    // стрелки — с боков к двери; дверь приближена (замки) — на их месте карточки
+    // стрелки — с боков к двери; в разделах со сменой деталей на их месте карточки
     private void ShowArrows(bool show)
     {
-        show &= !IsZoomed;
+        show &= !HasPanel;
         if (_arrowsShown == show) return;
         _arrowsShown = show;
         Appear(PrevButton, show, -16, 0, 0);
@@ -144,8 +144,9 @@ public partial class HomeView : UserControl
     /// <summary>Выбранный раздел; Overview — общий вид.</summary>
     public HomeSection Section => _section;
 
-    // замки мелкие: дверь подъезжает ближе и сдвигается, справа — карточки
-    private bool IsZoomed => _section == HomeSection.Locks;
+    // справа карточки: дверь сдвигается от них; замки и накладки мелкие — ещё и подъезжает ближе
+    private bool HasPanel => ViewModels.MainViewModel.HasSwaps(_section);
+    private bool IsZoomed => _section is HomeSection.Locks or HomeSection.Armor;
 
     public void Pick(HomeSection section)
     {
@@ -153,6 +154,7 @@ public partial class HomeView : UserControl
         CommitSize();
         _section = section;
         Dock.Select(section);
+        if (DataContext is ViewModels.MainViewModel vm) vm.SwapSection = section;
         if (section != HomeSection.Overview) Stage.TurnFront();   // линии — только к двери, стоящей прямо
         ZoomStage(animate: true);
         TopLight.BeginAnimation(OpacityProperty, new DoubleAnimation(IsZoomed ? 1 : 0, TimeSpan.FromMilliseconds(480)));
@@ -165,9 +167,9 @@ public partial class HomeView : UserControl
     private void ZoomStage(bool animate)
     {
         bool lockLeft = (DataContext as ViewModels.MainViewModel)?.Parts.LockOnLeft != false;
-        // дверь — посередине места между подписями и карточками
-        double shift = (PanelInset + (lockLeft ? -LabelInset : LabelInset)) / 2 * UiK;
-        Stage.ZoomTo(IsZoomed ? LockZoom : 1, IsZoomed ? shift : 0, animate ? 480 : 0);
+        // дверь — посередине места между подписями и карточками; у лиштвы подписи с обеих сторон
+        double shift = (PanelInset + (!IsZoomed ? 0 : lockLeft ? -LabelInset : LabelInset)) / 2 * UiK;
+        Stage.ZoomTo(IsZoomed ? LockZoom : 1, HasPanel ? shift : 0, animate ? 480 : 0);
     }
 
     // щелчок по двери: из общего вида — раздел этой детали; мимо двери и по самому полотну — назад к общему виду
@@ -216,7 +218,8 @@ public partial class HomeView : UserControl
         Tool(HeightBar, front && _section == HomeSection.Size, -12, 0);
         Tool(OuterMdfBar, front && _section == HomeSection.Mdf && vm.Parts[DoorPart.OuterMdf] is not null, 12, 0);
         Tool(InnerMdfBar, front && _section == HomeSection.Mdf && vm.Parts[DoorPart.InnerMdf] is not null, 12, 0);
-        Tool(Swap, shown && _section == HomeSection.Locks, 24, 0);
+        Stage.HideComponents(vm.ReplacedKits);
+        Tool(Swap, shown && HasPanel, 24, 0);
         PlaceViewSwitch();
     }
 
@@ -304,7 +307,7 @@ public partial class HomeView : UserControl
         double k = Math.Max(1, Math.Min(ActualHeight / BaseHeight, ActualWidth / BaseMinWidth));
         if (Math.Abs(k - UiScale.ScaleX) < 0.001) return;
         UiScale.ScaleX = UiScale.ScaleY = k;
-        if (IsZoomed) ZoomStage(animate: false);
+        if (HasPanel) ZoomStage(animate: false);
         PlaceViewSwitch();
     }
 
@@ -332,7 +335,7 @@ public partial class HomeView : UserControl
         var door = new Rect(screen.X / k, screen.Y / k, screen.Width / k, screen.Height / k);
         if (Callouts.Visibility == Visibility.Visible)
             Callouts.Place(p => { var at = Stage.FrontPoint(p); return new Point(at.X / k, at.Y / k); }, door,
-                           new Rect(12, 104, width - (IsZoomed ? PanelInset : 0) - 24, Math.Max(200, Math.Min(height - DockHeight - 60, door.Bottom - 12) - 104)));
+                           new Rect(12, 104, width - (HasPanel ? PanelInset : 0) - 24, Math.Max(200, Math.Min(height - DockHeight - 60, door.Bottom - 12) - 104)));
         // «Розміри»: ширина — под своей линией, высота — слева от своей, на середине двери
         WidthBar.Margin = new Thickness(door.Left + door.Width / 2 - WidthBar.Width / 2, door.Bottom + CalloutLayer.WidthLineGap + 4, 0, 0);
         HeightBar.Margin = new Thickness(door.Left - CalloutLayer.HeightLineGap - 14 - HeightBar.Width, door.Top + door.Height / 2 - 52, 0, 0);

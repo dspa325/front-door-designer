@@ -12,7 +12,8 @@ public enum LockKind { Cylinder, Lever, None }
 public enum LockPlace { Main, Extra }
 
 /// <summary>Замок на выбор: конфигурация сборки «Осн. замок» / «Доп. замок», название и картинка (Assets/hardware).</summary>
-public sealed record LockOption(LockPlace Place, string Configuration, string Title, LockKind Kind, string? Picture);
+public sealed record LockOption(LockPlace Place, string Configuration, string Title, LockKind Kind, string? Picture)
+    : SwapOption(Place == LockPlace.Main ? SwapSlot.MainLock : SwapSlot.ExtraLock, Configuration, Picture);
 
 /// <summary>Замки двери 100: быстрая смена на главном экране (пользователь, 31.12.2026). Замок в модели — конфигурация своей сборки;
 /// накладка, засувка и номера вырезов следуют за ним уравнениями «Дизайнера», сами вырезы — библиотечные (<see cref="Services.CutSync"/>).</summary>

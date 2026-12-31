@@ -13,8 +13,8 @@ namespace FrontDoorDesigner.Rendering;
 public static class LockShapes
 {
     /// <summary>Контур замка: Component — имя детали в модели; X — от замкового края накладки МДФ к петлям, Y — от низа двери, Z — глубина
-    /// в сцене, до середины замка; Width × Height — габарит; мм. Lines и Fill — фигуры WPF от середины замка.</summary>
-    public sealed record Shape(string Component, double X, double Y, double Z, double Width, double Height, string Lines, string Fill);
+    /// в сцене, до середины замка; Width × Height — габарит; мм. Lines и Fill — фигуры WPF от середины замка; Color — цвет накладки.</summary>
+    public sealed record Shape(string Component, double X, double Y, double Z, double Width, double Height, string Lines, string Fill, string? Color = null);
 
     private static readonly Lazy<IReadOnlyDictionary<string, Shape>> Stored = new(Load);
 
@@ -37,13 +37,21 @@ public static class LockShapes
         var part = option.Place == LockPlace.Main ? DoorPart.MainLock : DoorPart.ExtraLock;
         if (option.Kind == LockKind.None) return parts.With(part, null);
         if (shape is null || parts[DoorPart.OuterMdf] is not { } leaf) return parts;
-        double side = parts.LockOnLeft ? 1 : -1;
-        double x = (parts.LockOnLeft ? leaf.Box.X : leaf.Box.X + leaf.Box.SizeX) + side * shape.X / 1000;
-        var box = new Rect3D(x - shape.Width / 2000, (shape.Y - shape.Height / 2) / 1000, shape.Z / 1000, shape.Width / 1000, shape.Height / 1000, 0);
-        return parts.With(part, new PartBox(shape.Component, box, Array.Empty<RawMesh>())
+        return parts.With(part, Stand(parts, leaf, shape, shape.X, shape.Y));
+    }
+
+    /// <summary>Контур на двери: x — от замкового края накладки МДФ к петлям, y — от низа двери, мм.</summary>
+    internal static PartBox Stand(DoorParts parts, PartBox leaf, Shape shape, double x, double y)
+    {
+        double side = parts.LockOnLeft ? 1 : -1, at = (parts.LockOnLeft ? leaf.Box.X : leaf.Box.X + leaf.Box.SizeX) + side * x / 1000;
+        var box = new Rect3D(at - shape.Width / 2000, (y - shape.Height / 2) / 1000, shape.Z / 1000, shape.Width / 1000, shape.Height / 1000, 0);
+        Brush? body = null;
+        if (shape.Color is { } color)
         {
-            Drawing = new PartOutline.Drawing(Read(shape.Lines, side), Read(shape.Fill, side)),
-        });
+            body = new SolidColorBrush((Color)ColorConverter.ConvertFromString(color));
+            body.Freeze();
+        }
+        return new PartBox(shape.Component, box, Array.Empty<RawMesh>()) { Drawing = new PartOutline.Drawing(Read(shape.Lines, side), Read(shape.Fill, side)) { Body = body } };
     }
 
     private static Geometry Read(string figures, double side)
@@ -57,9 +65,15 @@ public static class LockShapes
     /// <summary>Снять контур замка с показанной двери — для locks.json.</summary>
     public static Shape? Take(DoorParts parts, LockPlace place)
     {
-        if (parts[place == LockPlace.Main ? DoorPart.MainLock : DoorPart.ExtraLock] is not { Meshes.Count: > 0 } part || parts[DoorPart.OuterMdf] is not { } leaf) return null;
+        return Take(parts, place == LockPlace.Main ? DoorPart.MainLock : DoorPart.ExtraLock);
+    }
+
+    /// <summary>То же для любой детали; у накладки — только наружная половина (внутренней спереди не видно).</summary>
+    public static Shape? Take(DoorParts parts, DoorPart which)
+    {
+        if (parts[which] is not { Meshes.Count: > 0 } part || parts[DoorPart.OuterMdf] is not { } leaf) return null;
         var c = part.Center;
-        var drawing = PartOutline.Of(part.Meshes, c);
+        var drawing = PartOutline.Of(which is DoorPart.MainPlate or DoorPart.ExtraPlate ? part.FrontHalf : part.Meshes, c);
         static string Text(Geometry g) => PathGeometry.CreateFromGeometry(g).ToString(System.Globalization.CultureInfo.InvariantCulture);
         double x = parts.LockOnLeft ? c.X - leaf.Box.X : leaf.Box.X + leaf.Box.SizeX - c.X;
         return new Shape(part.Component, Math.Round(x * 1000, 2), Math.Round(c.Y * 1000, 2), Math.Round(c.Z * 1000, 2),

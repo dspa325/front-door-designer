@@ -175,7 +175,7 @@ public sealed class CalloutLayer : Canvas
     {
         /// <summary>деталь внутри полотна: чертёж с заливкой</summary>
         Xray,
-        /// <summary>деталь на виду: только края</summary>
+        /// <summary>деталь на виду: только края её наружной половины</summary>
         Edges,
         /// <summary>большая деталь: рамка по габариту</summary>
         Frame,
@@ -200,7 +200,12 @@ public sealed class CalloutLayer : Canvas
             _items.Clear();
             foreach (var (part, kind) in outlines)
                 if (parts[part] is { } box)
-                    _items.Add((kind is OutlineKind.Xray or OutlineKind.Edges ? box.Drawing ?? PartOutline.Of(box.Meshes, box.Center) : null, box, kind));
+                    _items.Add((box.Drawing ?? kind switch
+                    {
+                        OutlineKind.Xray => PartOutline.Of(box.Meshes, box.Center),
+                        OutlineKind.Edges => PartOutline.Of(box.FrontHalf, box.Center),
+                        _ => null,
+                    }, box, kind));
             InvalidateVisual();
         }
 
@@ -253,6 +258,7 @@ public sealed class CalloutLayer : Canvas
                 double scale = (x.X - o.X) / 1000;   // px на мм
                 if (scale <= 0) continue;
                 dc.PushTransform(new MatrixTransform(scale, 0, 0, scale, o.X, o.Y));
+                if (drawing.Body is { } body) dc.DrawGeometry(body, null, drawing.Fill);
                 if (kind == OutlineKind.Xray) dc.DrawGeometry(XrayFill, null, drawing.Fill);
                 dc.DrawGeometry(null, new Pen(Halo, 4 / scale) { LineJoin = PenLineJoin.Round }, drawing.Lines);
                 dc.DrawGeometry(null, new Pen(XrayLine, 1.1 / scale) { LineJoin = PenLineJoin.Round, StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }, drawing.Lines);

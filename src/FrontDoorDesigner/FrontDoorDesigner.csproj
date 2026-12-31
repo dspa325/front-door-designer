@@ -30,7 +30,7 @@
     <Resource Include="Assets\solidworks.png" />
     <Resource Include="Assets\app.ico" />
     <Resource Include="Assets\hardware\*.png" />
-    <Resource Include="Assets\hardware\locks.json" Condition="Exists('Assets\hardware\locks.json')" />
+    <Resource Include="Assets\hardware\*.json" />
   </ItemGroup>
 
 </Project>

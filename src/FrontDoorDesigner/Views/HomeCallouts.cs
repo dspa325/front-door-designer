@@ -30,6 +30,10 @@ public static class HomeCallouts
         string Face(DoorPart part) => parts[part] is { } p ? text.Format("fmt.size", Math.Round(p.Box.SizeX * 1000), Math.Round(p.Box.SizeY * 1000)) : "";
         string Lock(DoorPart part) => parts[part] is { } p ? LockName(p.Component, text) : "";
         string Kit(DoorPart part) => parts[part] is { } p ? HardwareNames.Kit(p.Component) : "";
+        string Plate(DoorPart part) => parts[part] is { } p ? PlateName(p.Component, text) : "";
+        // длина × ширина × толщина: длина своя у каждого стиля
+        string TrimPiece(DoorPart part) => parts[part] is not { } p ? ""
+            : text.Format("fmt.size3", Math.Round(Math.Max(p.Box.SizeX, p.Box.SizeY) * 1000), Math.Round(Math.Min(p.Box.SizeX, p.Box.SizeY) * 1000), Math.Round(p.Box.SizeZ * 1000));
         string Leaf() => facts.LeafMm is not double mm ? "" : facts.LeafWarns ? text.Format("leaf.check", Math.Round(mm, 1)) : Mm(mm);
         string TrimSize() => parts[DoorPart.TrimLock] is { } p ? text.Format("fmt.size", Math.Round(p.Box.SizeX * 1000), Math.Round(p.Box.SizeZ * 1000)) : "";
         var ofLock = parts.LockOnLeft ? ("part.trim.left", "part.trim.right") : ("part.trim.right", "part.trim.left");
@@ -66,8 +70,8 @@ public static class HomeCallouts
                 Add(DoorPart.MainLock, section, text["part.mainlock"], Lock(DoorPart.MainLock));
                 break;
             case HomeSection.Armor:
-                Add(DoorPart.ExtraPlate, section, text["part.extraplate"], Kit(DoorPart.ExtraPlate));
-                Add(DoorPart.MainPlate, section, text["part.mainplate"], Kit(DoorPart.MainPlate));
+                Add(DoorPart.ExtraPlate, section, text["part.extraplate"], Plate(DoorPart.ExtraPlate));
+                Add(DoorPart.MainPlate, section, text["part.mainplate"], Plate(DoorPart.MainPlate));
                 break;
             case HomeSection.Handle:
                 Add(DoorPart.Handle, section, text["section.handle"],
@@ -79,9 +83,9 @@ public static class HomeCallouts
                 Add(DoorPart.HingeBottom, section, text["part.hinge.bottom"]);
                 break;
             case HomeSection.Trim:
-                Add(DoorPart.TrimTop, section, text["part.trim.top"], TrimSize());
-                Add(DoorPart.TrimLock, section, text[ofLock.Item1]);
-                Add(DoorPart.TrimHinge, section, text[ofLock.Item2]);
+                Add(DoorPart.TrimTop, section, text["part.trim.top"], TrimPiece(DoorPart.TrimTop));
+                Add(DoorPart.TrimLock, section, text[ofLock.Item1], TrimPiece(DoorPart.TrimLock));
+                Add(DoorPart.TrimHinge, section, text[ofLock.Item2], TrimPiece(DoorPart.TrimHinge));
                 break;
         }
         return list;
@@ -94,7 +98,7 @@ public static class HomeCallouts
         return section switch
         {
             HomeSection.Locks => All(CalloutLayer.OutlineKind.Xray, DoorPart.ExtraLock, DoorPart.Latch, DoorPart.MainLock),
-            HomeSection.Armor => All(CalloutLayer.OutlineKind.Frame, DoorPart.ExtraPlate, DoorPart.MainPlate),
+            HomeSection.Armor => All(CalloutLayer.OutlineKind.Edges, DoorPart.ExtraPlate, DoorPart.MainPlate),
             HomeSection.Handle => All(CalloutLayer.OutlineKind.Frame, DoorPart.Handle),
             HomeSection.Hinges => All(CalloutLayer.OutlineKind.Frame, DoorPart.HingeTop, DoorPart.HingeMiddle, DoorPart.HingeBottom),
             HomeSection.Trim => All(CalloutLayer.OutlineKind.Frame, DoorPart.TrimTop, DoorPart.TrimLock, DoorPart.TrimHinge),
@@ -127,6 +131,11 @@ public static class HomeCallouts
         var (title, kind) = HardwareNames.Lock(component);
         return $"{title}, {text[kind == LockKind.Cylinder ? "kind.cylinder" : "kind.lever"]}";
     }
+
+    /// <summary>«Комплект-SAP-115-Cuadro-BLACK-з-чашкою-1» → «S.A.P. 115, з чашкою»; у круглой и овальной хватает номера.</summary>
+    public static string PlateName(string component, Strings text) =>
+        (PlateChoice.Installed(LockPlace.Main, component) ?? PlateChoice.Installed(LockPlace.Extra, component)) is { Look: not ("plate.round" or "plate.oval") } known
+            ? $"{known.Title}, {ViewModels.SwapCard.SubtitleOf(known, text)}" : HardwareNames.Kit(component);
 
     /// <summary>Порог — из названия типа: «2 ПК 100 мм · поріг 57» → 57, «… поріг 20 · 15°» → «20 · 15°»; не назван — null.</summary>
     public static string? SillOf(string? doorType)

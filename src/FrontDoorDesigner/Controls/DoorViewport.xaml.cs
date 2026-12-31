@@ -572,6 +572,9 @@ public partial class DoorViewport : UserControl
         }
         bool sizeChanged = _scene is null || Math.Abs(_scene.W - scene.W) > 1e-6 || Math.Abs(_scene.H - scene.H) > 1e-6;
         _scene = scene;
+        _sceneModel = ExternalModel;
+        _hidden.Clear();
+        _hiddenNames = Array.Empty<string>();
         SceneVisual.Content = scene.Model;
         SwingLeaf(animate: false);   // новая сцена — сразу в текущем положении полотна
         Overlay.Scene = scene;
@@ -579,6 +582,31 @@ public partial class DoorViewport : UserControl
         if (_needsFit || sizeChanged) FitView();
         else UpdateCamera();
         SceneReady?.Invoke(this, EventArgs.Empty);
+    }
+
+    // ── детали, которых на экране уже нет ────────────────────────────────────
+
+    private readonly System.Collections.Generic.Dictionary<GeometryModel3D, (Material? Front, Material? Back)> _hidden = new();
+    private System.Collections.Generic.IReadOnlyList<string> _hiddenNames = Array.Empty<string>();
+    private FittedModel? _sceneModel;   // по какой модели построена сцена
+
+    /// <summary>Не показывать компоненты верхнего уровня: на их месте уже нарисована выбранная деталь. Пустой список — вернуть; если
+    /// пришла новая модель, прежние не возвращаются: через секунды будет новая сцена.</summary>
+    public void HideComponents(System.Collections.Generic.IReadOnlyList<string> names)
+    {
+        if (_scene is null || (names.Count < _hiddenNames.Count && !ReferenceEquals(_sceneModel, ExternalModel))) return;
+        _hiddenNames = names;
+        foreach (var (model, name) in _scene.MeshNames)
+        {
+            bool hide = names.Contains(name.Split('/')[0]);
+            if (hide == _hidden.ContainsKey(model)) continue;
+            if (hide)
+            {
+                _hidden[model] = (model.Material, model.BackMaterial);
+                model.Material = model.BackMaterial = null;
+            }
+            else if (_hidden.Remove(model, out var was)) (model.Material, model.BackMaterial) = was;
+        }
     }
 
     /// <summary>Сцена с дверью из SolidWorks построена (перестройка — несколько секунд): главный экран только теперь убирает
