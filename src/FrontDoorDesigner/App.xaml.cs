@@ -55,8 +55,10 @@ public partial class App : Application
             {
                 var thickness = new Model.LeafThickness(leaf.MetalMm, leaf.OuterMdfMm, leaf.InnerMdfMm);
                 Journal.Append("Info", $"--leaf · «{top}»: " + Localization.LeafText.Describe(Localization.Strings.Instance, thickness,
-                                           Model.HardwareFit.Check(thickness, leaf.Installed)).Replace(Environment.NewLine, " ") +
-                                       $" Стоит: {string.Join(", ", leaf.Installed)}.");
+                                           Model.HardwareFit.Check(thickness, leaf.Hardware)).Replace(Environment.NewLine, " ") +
+                                       $" Место: замок {leaf.Hardware.LockOuterMm:0.0} / {leaf.Hardware.LockInnerMm:0.0}, задвижка {leaf.Hardware.LatchInnerMm:0.0}, " +
+                                       $"накладки {string.Join(", ", (leaf.Hardware.Cylinders ?? Array.Empty<Model.CylinderPlate>()).Select(p => $"{p.Name} {p.OutsideMm} / {p.InsideMm}"))}. " +
+                                       $"Стоит: {string.Join(", ", leaf.Hardware.Installed)}.");
             }
             return 0;
         }

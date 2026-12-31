@@ -399,7 +399,7 @@ public sealed class MainViewModel : ObservableObject
     // металл полотна и стоящая фурнитура — по модели (читаются вместе с типом); накладок в показанной двери нет — _hasMdf = false
     private bool _hasMdf;
     private double? _leafMetalMm;
-    private IReadOnlyList<string> _installed = Array.Empty<string>();
+    private LeafHardware _hardware = LeafHardware.None;
     // толщина накладок в модели на момент чтения типа и после каждой удачной записи
     private (int Outer, int Inner)? _modelMdf;
 
@@ -418,9 +418,9 @@ public sealed class MainViewModel : ObservableObject
     public double LeafTotalMm => Leaf?.TotalMm ?? 0;
 
     /// <summary>Что из штатной фурнитуры не подходит к этой толщине (пользователь, 31.12.2026: «предупреждение типа короткие болты»).</summary>
-    public IReadOnlyList<HardwareFit.Note> LeafNotes => Leaf is { } leaf ? HardwareFit.Check(leaf, _installed) : Array.Empty<HardwareFit.Note>();
+    public IReadOnlyList<HardwareFit.Note> LeafNotes => Leaf is { } leaf ? HardwareFit.Check(leaf, _hardware) : Array.Empty<HardwareFit.Note>();
 
-    public bool LeafWarns => LeafNotes.Count > 0;
+    public bool LeafWarns => LeafNotes.Any(n => n.Warns);
 
     /// <summary>Подсказка у толщины полотна: из чего она сложена и что не подходит.</summary>
     public string LeafDetail => Leaf is { } leaf ? Localization.LeafText.Describe(Localization.Strings.Instance, leaf, LeafNotes) : "";
@@ -980,7 +980,7 @@ public sealed class MainViewModel : ObservableObject
             Stage("толщина");
             _hasMdf = leafRead is not null;
             _leafMetalMm = leafRead is { } metalRead && double.IsFinite(metalRead.MetalMm) ? metalRead.MetalMm : null;
-            _installed = leafRead?.Installed ?? Array.Empty<string>();
+            _hardware = leafRead?.Hardware ?? LeafHardware.None;
             int outerMdf = leafRead is null ? basis.OuterMdfMm : (int)Math.Round(leafRead.OuterMdfMm),
                 innerMdf = leafRead is null ? basis.InnerMdfMm : (int)Math.Round(leafRead.InnerMdfMm);
             _modelMdf = leafRead is null ? null : (outerMdf, innerMdf);
