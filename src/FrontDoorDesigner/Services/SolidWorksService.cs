@@ -510,6 +510,154 @@ public sealed partial class SolidWorksService
         return new SwSizeResult(written, same, documents, clock.Elapsed, errors, documents);
     });
 
+    /// <summary>Замки показанной двери — на выбранные: конфигурация сборок «Осн. замок» и «Доп. замок» в активной конфигурации верхней
+    /// сборки. Накладка доп. замка, стоявшая под замок другого рода, возвращается к штатной (<see cref="LockChoice.PlateFits"/>).
+    /// Вырезы не трогает — их сверяет <see cref="CutSync"/>. Модель не сохраняется.</summary>
+    public Task<SwSizeResult> ApplyLocksAsync(string topDocument, string configuration, IReadOnlyList<LockOption> locks) => Run(() =>
+    {
+        var app = (SldWorks)(_app ?? throw new InvalidOperationException("Нет подключения к SolidWorks."));
+        var top = ((object)app.GetDocuments() as object[] ?? Array.Empty<object>()).Cast<ModelDoc2>()
+                      .FirstOrDefault(d => IsDocument(d.GetPathName() ?? "", topDocument))
+                  ?? throw new InvalidOperationException($"В SolidWorks не открыта сборка «{topDocument}».");
+        string active = (top.GetActiveConfiguration() as Configuration)?.Name ?? "";
+        if (active != configuration) throw new InvalidOperationException($"В SolidWorks показана другая дверь: «{active}».");
+        var assembly = (AssemblyDoc)top;
+        var components = ((object)assembly.GetComponents(true) as object[] ?? Array.Empty<object>()).OfType<Component2>().ToList();
+        // сначала найти всё, потом менять: половина выбора в модель не попадает
+        var plan = new List<(Component2 Component, LockOption Option)>();
+        foreach (var option in locks)
+        {
+            string name = LockChoice.ComponentOf(option.Place);
+            var component = components.FirstOrDefault(c => ComponentSwitch.IsInstanceOf(c.Name2 ?? "", name) && !c.IsSuppressed())
+                            ?? throw new InvalidOperationException($"В двери нет сборки «{name}».");
+            var names = component.GetModelDoc2() is { } doc ? (object)((ModelDoc2)doc).GetConfigurationNames() as string[] : null;
+            if (names?.Contains(option.Configuration) != true) throw new InvalidOperationException($"В «{name}» нет конфигурации «{option.Configuration}».");
+            plan.Add((component, option));
+        }
+        int written = 0, same = 0;
+        var clock = Stopwatch.StartNew();
+        _wrongBeforeSwap = FeatureErrors(top);
+        var held = plan.Any(p => p.Component.ReferencedConfiguration != p.Option.Configuration)
+            ? HoldDocuments(app, components.Where(c => LockChoice.IsPlateKit(c.Name2 ?? "") && !c.IsSuppressed()))
+            : new List<ModelDoc2>();
+        try
+        {
+            foreach (var (component, option) in plan)
+            {
+                if (component.ReferencedConfiguration == option.Configuration) { same++; continue; }
+                component.ReferencedConfiguration = option.Configuration;
+                if (component.ReferencedConfiguration != option.Configuration) throw new InvalidOperationException($"SolidWorks не принял «{option.Configuration}».");
+                written++;
+                if (option.Place == LockPlace.Extra) KeepPlate(top.GetEquationMgr(), option.Kind);
+            }
+            if (written > 0)
+            {
+                // детали нового замка приходят облегчёнными, а номера в уравнениях доходят до накладки со второго перестроения. Обычного
+                // перестроения хватает: положения, размеры и ошибки те же, что после полного, а оно вдвое-втрое дольше (замер 25.12.2026)
+                top.EditRebuild3();
+                assembly.ResolveAllLightWeightComponents(false);
+                top.EditRebuild3();
+            }
+        }
+        finally { HideHeld(held); }
+        ForgetNames();
+        return new SwSizeResult(written, same, plan.Count, clock.Elapsed, Array.Empty<string>(), plan.Count);
+    });
+
+    private List<string> _wrongBeforeSwap = new();
+
+    /// <summary>Что стало неверно в двери после смены замка (прежние замечания модели — не в счёт). Спрашивать после вырезов: сразу после
+    /// смены в новом сеансе SolidWorks отметки ложные — см. <see cref="ReviveMates"/>.</summary>
+    public Task<IReadOnlyList<string>> WrongAfterSwapAsync(string topDocument) => Run<IReadOnlyList<string>>(() =>
+    {
+        var app = (SldWorks)(_app ?? throw new InvalidOperationException("Нет подключения к SolidWorks."));
+        var top = ((object)app.GetDocuments() as object[] ?? Array.Empty<object>()).Cast<ModelDoc2>()
+                      .FirstOrDefault(d => IsDocument(d.GetPathName() ?? "", topDocument));
+        if (top is null) return Array.Empty<string>();
+        if (FeatureErrors(top).Except(_wrongBeforeSwap).Any() && ReviveMates(top)) top.EditRebuild3();
+        return FeatureErrors(top).Except(_wrongBeforeSwap).ToList();
+    });
+
+    /// <summary>Ложная отметка первой смены: накладка, которой в этом сеансе SolidWorks ещё не было, приходит с ошибкой своего сопряжения
+    /// «половинка до МДФ», хотя грани совпали, — и SolidWorks метит за ней все сопряжения двери (25 строк в «Что неверно»), сколько ни
+    /// перестраивай. Стоит прочитать сопряжение — решает его заново, отметки уходят. Настоящая ошибка останется (31.12.2026).</summary>
+    private static bool ReviveMates(ModelDoc2 top)
+    {
+        if (!top.Extension.GetWhatsWrong(out object features, out _, out _) || features is not object[] list) return false;
+        bool any = false;
+        foreach (var feature in list.OfType<Feature>())
+        {
+            if (feature.GetSpecificFeature2() is not Mate2 mate) continue;
+            feature.GetErrorCode2(out bool warning);
+            if (warning) continue;
+            for (int i = 0; i < mate.GetMateEntityCount(); i++)
+                if (mate.MateEntity(i) is { } entity) _ = (entity.EntityParams, entity.ReferenceComponent, entity.Reference);   // сама грань — тоже
+            any = true;
+        }
+        return any;
+    }
+
+    // список «Что неверно» самого SolidWorks
+    private static List<string> FeatureErrors(ModelDoc2 top)
+    {
+        var errors = new List<string>();
+        if (!top.Extension.GetWhatsWrong(out object features, out object codes, out object warnings) || features is not object[] list) return errors;
+        for (int i = 0; i < list.Length; i++)
+        {
+            bool warning = warnings is bool[] w && i < w.Length && w[i];
+            int code = codes is int[] c && i < c.Length ? c[i] : 0;
+            string line = $"{(list[i] as Feature)?.Name ?? "?"} ({(warning ? "предупреждение" : "ошибка")}, код {code})";
+            if (warning) errors.Add(line);
+            else errors.Insert(0, line);   // причина — раньше предупреждений, которые идут за ней
+        }
+        return errors;
+    }
+
+    /// <summary>Не дать SolidWorks выгрузить накладку, уходящую из двери с прежним замком: её детали помечены изменёнными уже перестроением
+    /// самой двери, и он выгружает их с окном «Сохранить измененные документы» — стоит, пока на него не ответят. Деталь со своим окном не
+    /// выгружается; окна прячет <see cref="HideHeld"/> после смены: вопроса нет, правки человека целы, назад накладка ставится из памяти.</summary>
+    private static List<ModelDoc2> HoldDocuments(SldWorks app, IEnumerable<Component2> kits)
+    {
+        var held = new List<ModelDoc2>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var queue = new Queue<Component2>(kits);
+        string active = (app.ActiveDoc as ModelDoc2)?.GetPathName() ?? "";
+        int errors = 0;
+        while (queue.TryDequeue(out var component))
+        {
+            foreach (var child in ((object)component.GetChildren() as object[] ?? Array.Empty<object>()).OfType<Component2>()) queue.Enqueue(child);
+            if (component.GetModelDoc2() is not ModelDoc2 doc || doc.Visible || doc.GetPathName() is not { Length: > 0 } path || !seen.Add(path)) continue;
+            int type = doc.GetType();
+            app.DocumentVisible(false, type);
+            try { if (app.ActivateDoc3(path, false, 1, ref errors) is ModelDoc2) held.Add(doc); }   // 1 — без перестроения
+            finally { app.DocumentVisible(true, type); }
+        }
+        if (held.Count > 0 && active.Length > 0) app.ActivateDoc3(active, false, 1, ref errors);
+        return held;
+    }
+
+    private static void HideHeld(IEnumerable<ModelDoc2> held)
+    {
+        foreach (var doc in held)
+            try { doc.Visible = false; }
+            catch (COMException) { }   // документ закрыли, пока шла смена
+    }
+
+    // «Накладка доп. замка» выбрана под прежний замок (115 — цилиндр, 215 — сувальдный) — вернуть штатную: иначе замок останется без накладки
+    private static void KeepPlate(EquationMgr equations, LockKind kind)
+    {
+        string variable = $"\"{LockChoice.PlateVariable}\"";
+        for (int i = 0; i < equations.GetCount(); i++)
+        {
+            string text = (equations.Equation[i] ?? "").Trim();
+            if (!text.StartsWith(variable, StringComparison.Ordinal)) continue;
+            if (double.TryParse(text[(text.IndexOf('=') + 1)..].Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double plate)
+                && !LockChoice.PlateFits((int)Math.Round(plate), kind))
+                equations.SetEquationAndConfigurationOption(i, $"{variable} = {LockChoice.StandardPlate}", 2, null);   // 2 — все конфигурации
+            return;
+        }
+    }
+
     // накладки МДФ показанной двери (по имени файла детали), их сборка, включённые компоненты верхнего уровня и корпуса замков
     private static (Component2? Outer, Component2? Inner, Component2? Panels, List<Component2> Installed, List<Component2> Locks) LeafComponents(ModelDoc2 top)
     {

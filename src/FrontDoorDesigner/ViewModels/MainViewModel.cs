@@ -14,7 +14,7 @@ using FrontDoorDesigner.Services;
 
 namespace FrontDoorDesigner.ViewModels;
 
-public sealed class MainViewModel : ObservableObject
+public sealed partial class MainViewModel : ObservableObject
 {
 
     private readonly SolidWorksService _sw = new();
@@ -347,13 +347,13 @@ public sealed class MainViewModel : ObservableObject
     public FittedModel? ExternalModel
     {
         get => _externalModel;
-        private set => Set(ref _externalModel, value);
+        private set { if (Set(ref _externalModel, value)) ReadParts(); }
     }
 
     public string? ExternalName
     {
         get => _externalName;
-        private set => Set(ref _externalName, value);
+        private set { if (Set(ref _externalName, value)) MarkLocks(); }
     }
 
     // ===== Шаг 2: размеры =====

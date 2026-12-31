@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ui="clr-namespace:FrontDoorDesigner.Controls"
              xmlns:vm="clr-namespace:FrontDoorDesigner.ViewModels"
+             xmlns:v="clr-namespace:FrontDoorDesigner.Views"
              xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
              xmlns:loc="clr-namespace:FrontDoorDesigner.Localization"
              FontFamily="{Binding FontFamily, Source={x:Static loc:Strings.Instance}}" IsVisibleChanged="OnVisibleChanged">
@@ -44,6 +45,15 @@
         </Style>
         <Style x:Key="H.FloatLight" TargetType="Button" BasedOn="{StaticResource H.Float}">
             <Setter Property="Foreground" Value="#F2F2F2" />
+        </Style>
+        <!-- «+ / −» разделов «Розміри» и «МДФ» — синие, как линии раздела; на тёмном полу — темнее -->
+        <Style x:Key="H.Blue" TargetType="Button" BasedOn="{StaticResource H.Float}">
+            <Setter Property="Foreground" Value="#1E7BFF" />
+            <Setter Property="Width" Value="40" />
+            <Setter Property="Height" Value="40" />
+        </Style>
+        <Style x:Key="H.BlueDark" TargetType="Button" BasedOn="{StaticResource H.Blue}">
+            <Setter Property="Foreground" Value="#0B4FDC" />
         </Style>
         <!-- кнопка закрытия: нет обмена с SolidWorks — красная, светится, нажимается; обмен идёт — серая, неактивная -->
         <Style x:Key="H.FloatDanger" TargetType="Button" BasedOn="{StaticResource H.Float}">
@@ -134,6 +144,30 @@
             </Rectangle.Fill>
         </Rectangle>
 
+        <!-- замки: дверь подъезжает, её верх уходит в свет — название типа поверх него читается -->
+        <Rectangle x:Name="TopLight" IsHitTestVisible="False" VerticalAlignment="Top" Height="150" Opacity="0">
+            <Rectangle.Fill>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                    <GradientStop Color="#FFFFFFFF" Offset="0" />
+                    <GradientStop Color="#FAFFFFFF" Offset="0.5" />
+                    <GradientStop Color="#00FFFFFF" Offset="1" />
+                </LinearGradientBrush>
+            </Rectangle.Fill>
+        </Rectangle>
+
+        <!-- пол под нижним рядом значков — почти чёрный, без подложки и края: значки стоят на самом полу -->
+        <Rectangle x:Name="Floor" IsHitTestVisible="False" Visibility="Hidden">
+            <Rectangle.Fill>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                    <GradientStop Color="#000B0F17" Offset="0.74" />
+                    <GradientStop Color="#300B0F17" Offset="0.80" />
+                    <GradientStop Color="#A80B0F17" Offset="0.88" />
+                    <GradientStop Color="#EE0A0E15" Offset="0.96" />
+                    <GradientStop Color="#F50A0E15" Offset="1" />
+                </LinearGradientBrush>
+            </Rectangle.Fill>
+        </Rectangle>
+
         <!-- всё поверх двери — раскладка обычного окна (1440×900); на большом экране тот же вид, только крупнее:
              масштаб по высоте окна, как растёт и сама дверь (UiScale задаёт код) -->
         <Grid x:Name="Ui">
@@ -143,6 +177,27 @@
              выделяются из картинки при запуске и по ходу загрузки слева направо темнеют до цвета оригинала (красит таймер в коде) -->
         <Grid x:Name="Loading" Width="860" Height="194" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-40,0,0"
               IsHitTestVisible="False" RenderOptions.BitmapScalingMode="HighQuality" />
+
+        <!-- линии от деталей двери к подписям и синие контуры выбранного раздела (место — по самой модели, CalloutLayer) -->
+        <v:CalloutLayer x:Name="Callouts" Visibility="Hidden" />
+
+        <!-- нижний ряд: разделы двери (пользователь, 31.12.2026) -->
+        <v:SectionDock x:Name="Dock" HorizontalAlignment="Center" VerticalAlignment="Bottom" Visibility="Hidden" />
+
+        <!-- общий вид: размер двери под ней, щелчок — раздел «Розміри» -->
+        <TextBlock x:Name="SizeText" HorizontalAlignment="Left" VerticalAlignment="Top" Width="200" TextAlignment="Center" FontSize="15" Foreground="#2B2F36"
+                   Visibility="Hidden" Opacity="0" IsHitTestVisible="False" Cursor="Hand" Background="Transparent" Padding="0,4"
+                   MouseLeftButtonUp="OnSizeText" MouseEnter="OnSizeTextEnter" MouseLeave="OnSizeTextLeave">
+            <TextBlock.Text><MultiBinding Converter="{StaticResource Fmt}"><Binding Path="[fmt.size]" Source="{x:Static loc:Strings.Instance}" /><Binding Path="WidthShown" /><Binding Path="HeightShown" /></MultiBinding></TextBlock.Text>
+        </TextBlock>
+
+        <!-- раздел «Замки»: карточки замков справа от двери -->
+        <v:SwapPanel x:Name="Swap" Width="462" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,104,38,0" Visibility="Hidden"
+                     Opacity="0" IsHitTestVisible="False">
+            <v:SwapPanel.RenderTransform>
+                <TranslateTransform X="24" />
+            </v:SwapPanel.RenderTransform>
+        </v:SwapPanel>
 
         <!-- сверху по центру: замок — открыть / закрыть дверь, тип двери, «◎» — связь с SolidWorks (щелчок — подключиться или
              включить / приостановить запись в SolidWorks). Вся строка — только когда дверь на экране: на экране загрузки её нет
@@ -330,121 +385,69 @@
             </StackPanel>
         </StackPanel>
 
-        <!-- размер двери (виден после запуска, дальше — пока мышь на двери; место задаёт код по рамке двери):
-             под дверью «− ширина +» — белым, на тёмном полу; слева «+ высота −» -->
-        <StackPanel x:Name="WidthBar" Orientation="Horizontal" Width="180" HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="Hidden"
+        <!-- раздел «Розміри»: «+ / −» у размерных линий (сами линии рисует CalloutLayer), место задаёт код по рамке двери -->
+        <StackPanel x:Name="WidthBar" Orientation="Horizontal" Width="190" HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="Hidden"
                     Opacity="0" IsHitTestVisible="False" MouseLeave="OnSizeBarLeave" IsKeyboardFocusWithinChanged="OnSizeBarFocus">
             <StackPanel.RenderTransform>
                 <TranslateTransform Y="12" />
             </StackPanel.RenderTransform>
-            <Button Style="{StaticResource H.FloatLight}" Width="50" Height="40" Click="OnWidthDown"
+            <Button Style="{StaticResource H.BlueDark}" Click="OnWidthDown"
                     ToolTip="{Binding [size.narrower], Source={x:Static loc:Strings.Instance}}" AutomationProperties.Name="Уменьшить ширину">
                 <ui:StrokeIcon Data="{StaticResource I.Minus}" Width="26" Height="26" Thickness="2.6" />
             </Button>
-            <TextBlock Width="80"  FontSize="14" Foreground="#F2F2F2" TextAlignment="Center" VerticalAlignment="Center"
+            <TextBlock Width="110" Foreground="#101318" VerticalAlignment="Center" FontSize="15" FontWeight="SemiBold" TextAlignment="Center"
                        ToolTip="{Binding [size.width], Source={x:Static loc:Strings.Instance}}"><TextBlock.Text><MultiBinding Converter="{StaticResource Fmt}"><Binding Path="[fmt.mm]" Source="{x:Static loc:Strings.Instance}" /><Binding Path="WidthShown" /></MultiBinding></TextBlock.Text></TextBlock>
-            <Button Style="{StaticResource H.FloatLight}" Width="50" Height="40" Click="OnWidthUp"
+            <Button Style="{StaticResource H.BlueDark}" Click="OnWidthUp"
                     ToolTip="{Binding [size.wider], Source={x:Static loc:Strings.Instance}}" AutomationProperties.Name="Увеличить ширину">
                 <ui:StrokeIcon Data="{StaticResource I.Plus}" Width="26" Height="26" Thickness="2.6" />
             </Button>
         </StackPanel>
-        <StackPanel x:Name="HeightBar" Width="80" HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="Hidden"
+        <StackPanel x:Name="HeightBar" Width="90" HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="Hidden"
                     Opacity="0" IsHitTestVisible="False" MouseLeave="OnSizeBarLeave" IsKeyboardFocusWithinChanged="OnSizeBarFocus">
             <StackPanel.RenderTransform>
                 <TranslateTransform X="-12" />
             </StackPanel.RenderTransform>
-            <Button Style="{StaticResource H.Float}" Width="50" Height="40" Click="OnHeightUp"
+            <Button Style="{StaticResource H.Blue}" Click="OnHeightUp"
                     ToolTip="{Binding [size.taller], Source={x:Static loc:Strings.Instance}}" AutomationProperties.Name="Увеличить высоту">
                 <ui:StrokeIcon Data="{StaticResource I.Plus}" Width="26" Height="26" Thickness="2.6" />
             </Button>
-            <TextBlock  FontSize="14" Foreground="#5C5E62" TextAlignment="Center" Margin="0,6"
+            <TextBlock Foreground="#23272E" Margin="0,2" FontSize="15" FontWeight="SemiBold" TextAlignment="Center"
                        ToolTip="{Binding [size.height], Source={x:Static loc:Strings.Instance}}"><TextBlock.Text><MultiBinding Converter="{StaticResource Fmt}"><Binding Path="[fmt.mm]" Source="{x:Static loc:Strings.Instance}" /><Binding Path="HeightShown" /></MultiBinding></TextBlock.Text></TextBlock>
-            <Button Style="{StaticResource H.Float}" Width="50" Height="40" Click="OnHeightDown"
+            <Button Style="{StaticResource H.Blue}" Click="OnHeightDown"
                     ToolTip="{Binding [size.lower], Source={x:Static loc:Strings.Instance}}" AutomationProperties.Name="Уменьшить высоту">
                 <ui:StrokeIcon Data="{StaticResource I.Minus}" Width="26" Height="26" Thickness="2.6" />
             </Button>
         </StackPanel>
 
-        <!-- толщина полотна — справа от двери: листы МДФ снаружи и изнутри («+ / −» — соседний лист ряда), под ними вся толщина
-             полотна. Штатная фурнитура (болты накладки, квадрат ручки, цилиндр) к толщине не подходит — толщина оранжевая со
-             знаком, подсказка говорит, что и на сколько (пользователь, 31.12.2026: «предупреждение типа короткие болты») -->
-        <StackPanel x:Name="MdfBar" Width="92" HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="Hidden"
+        <!-- раздел «МДФ»: «− / +» — соседний лист ряда, рядом с подписью своей накладки; вся толщина полотна и предупреждение про
+             штатные болты — подписью «Полотно разом» (пользователь, 31.12.2026: «предупреждение типа короткие болты») -->
+        <StackPanel x:Name="OuterMdfBar" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="Hidden"
                     Opacity="0" IsHitTestVisible="False" MouseLeave="OnSizeBarLeave" IsKeyboardFocusWithinChanged="OnSizeBarFocus">
             <StackPanel.RenderTransform>
                 <TranslateTransform X="12" />
             </StackPanel.RenderTransform>
-            <StackPanel>
-                <StackPanel.Style>
-                    <Style TargetType="StackPanel">
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding HasMdf}" Value="False">
-                                <Setter Property="Visibility" Value="Hidden" />
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </StackPanel.Style>
-                <Button Style="{StaticResource H.Float}" Width="50" Height="34" Margin="0,0,0,0" Click="OnOuterMdfUp"
-                        ToolTip="{Binding [mdf.thicker], Source={x:Static loc:Strings.Instance}}" AutomationProperties.Name="МДФ снаружи: толще">
-                    <ui:StrokeIcon Data="{StaticResource I.Plus}" Width="22" Height="22" Thickness="2.4" />
-                </Button>
-                <TextBlock FontSize="14" Foreground="#5C5E62" TextAlignment="Center" Margin="0,2,0,0"
-                           ToolTip="{Binding [mdf.outer], Source={x:Static loc:Strings.Instance}}"><TextBlock.Text><MultiBinding Converter="{StaticResource Fmt}"><Binding Path="[fmt.mm]" Source="{x:Static loc:Strings.Instance}" /><Binding Path="OuterMdfMm" /></MultiBinding></TextBlock.Text></TextBlock>
-                <TextBlock FontSize="11" Foreground="{StaticResource H.Mute}" TextAlignment="Center" Margin="0,0,0,2"
-                           Text="{Binding [mdf.outer.short], Source={x:Static loc:Strings.Instance}}" ToolTip="{Binding [mdf.outer], Source={x:Static loc:Strings.Instance}}" />
-                <Button Style="{StaticResource H.Float}" Width="50" Height="34" Click="OnOuterMdfDown"
-                        ToolTip="{Binding [mdf.thinner], Source={x:Static loc:Strings.Instance}}" AutomationProperties.Name="МДФ снаружи: тоньше">
-                    <ui:StrokeIcon Data="{StaticResource I.Minus}" Width="22" Height="22" Thickness="2.4" />
-                </Button>
-                <Button Style="{StaticResource H.Float}" Width="50" Height="34" Margin="0,12,0,0" Click="OnInnerMdfUp"
-                        ToolTip="{Binding [mdf.thicker], Source={x:Static loc:Strings.Instance}}" AutomationProperties.Name="МДФ изнутри: толще">
-                    <ui:StrokeIcon Data="{StaticResource I.Plus}" Width="22" Height="22" Thickness="2.4" />
-                </Button>
-                <TextBlock FontSize="14" Foreground="#5C5E62" TextAlignment="Center" Margin="0,2,0,0"
-                           ToolTip="{Binding [mdf.inner], Source={x:Static loc:Strings.Instance}}"><TextBlock.Text><MultiBinding Converter="{StaticResource Fmt}"><Binding Path="[fmt.mm]" Source="{x:Static loc:Strings.Instance}" /><Binding Path="InnerMdfMm" /></MultiBinding></TextBlock.Text></TextBlock>
-                <TextBlock FontSize="11" Foreground="{StaticResource H.Mute}" TextAlignment="Center" Margin="0,0,0,2"
-                           Text="{Binding [mdf.inner.short], Source={x:Static loc:Strings.Instance}}" ToolTip="{Binding [mdf.inner], Source={x:Static loc:Strings.Instance}}" />
-                <Button Style="{StaticResource H.Float}" Width="50" Height="34" Click="OnInnerMdfDown"
-                        ToolTip="{Binding [mdf.thinner], Source={x:Static loc:Strings.Instance}}" AutomationProperties.Name="МДФ изнутри: тоньше">
-                    <ui:StrokeIcon Data="{StaticResource I.Minus}" Width="22" Height="22" Thickness="2.4" />
-                </Button>
-                <StackPanel Margin="0,14,0,0" Background="Transparent" ToolTip="{Binding LeafDetail}" ToolTipService.ShowDuration="30000">
-                    <StackPanel.Style>
-                        <Style TargetType="StackPanel">
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding HasLeafTotal}" Value="False">
-                                    <Setter Property="Visibility" Value="Hidden" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </StackPanel.Style>
-                    <TextBlock Text="⚠" FontFamily="Segoe UI Symbol" FontSize="17" Foreground="#F5A623" TextAlignment="Center">
-                        <TextBlock.Style>
-                            <Style TargetType="TextBlock">
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding LeafWarns}" Value="False">
-                                        <Setter Property="Visibility" Value="Hidden" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
-                    <TextBlock FontSize="14" TextAlignment="Center">
-                        <TextBlock.Style>
-                            <Style TargetType="TextBlock">
-                                <Setter Property="Foreground" Value="#5C5E62" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding LeafWarns}" Value="True">
-                                        <Setter Property="Foreground" Value="#F5A623" />
-                                        <Setter Property="FontWeight" Value="SemiBold" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBlock.Style>
-                        <TextBlock.Text><MultiBinding Converter="{StaticResource Fmt}"><Binding Path="[fmt.mm]" Source="{x:Static loc:Strings.Instance}" /><Binding Path="LeafTotalMm" /></MultiBinding></TextBlock.Text>
-                    </TextBlock>
-                    <TextBlock FontSize="11" Foreground="{StaticResource H.Mute}" TextAlignment="Center" Text="{Binding [leaf.short], Source={x:Static loc:Strings.Instance}}" />
-                </StackPanel>
-            </StackPanel>
+            <Button Style="{StaticResource H.Blue}" Click="OnOuterMdfDown"
+                    ToolTip="{Binding [mdf.thinner], Source={x:Static loc:Strings.Instance}}" AutomationProperties.Name="МДФ снаружи: тоньше">
+                <ui:StrokeIcon Data="{StaticResource I.Minus}" Width="26" Height="26" Thickness="2.6" />
+            </Button>
+            <Button Style="{StaticResource H.Blue}" Click="OnOuterMdfUp"
+                    ToolTip="{Binding [mdf.thicker], Source={x:Static loc:Strings.Instance}}" AutomationProperties.Name="МДФ снаружи: толще">
+                <ui:StrokeIcon Data="{StaticResource I.Plus}" Width="26" Height="26" Thickness="2.6" />
+            </Button>
+        </StackPanel>
+        <StackPanel x:Name="InnerMdfBar" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="Hidden"
+                    Opacity="0" IsHitTestVisible="False" MouseLeave="OnSizeBarLeave" IsKeyboardFocusWithinChanged="OnSizeBarFocus">
+            <StackPanel.RenderTransform>
+                <TranslateTransform X="12" />
+            </StackPanel.RenderTransform>
+            <Button Style="{StaticResource H.Blue}" Click="OnInnerMdfDown"
+                    ToolTip="{Binding [mdf.thinner], Source={x:Static loc:Strings.Instance}}" AutomationProperties.Name="МДФ изнутри: тоньше">
+                <ui:StrokeIcon Data="{StaticResource I.Minus}" Width="26" Height="26" Thickness="2.6" />
+            </Button>
+            <Button Style="{StaticResource H.Blue}" Click="OnInnerMdfUp"
+                    ToolTip="{Binding [mdf.thicker], Source={x:Static loc:Strings.Instance}}" AutomationProperties.Name="МДФ изнутри: толще">
+                <ui:StrokeIcon Data="{StaticResource I.Plus}" Width="26" Height="26" Thickness="2.6" />
+            </Button>
         </StackPanel>
 
         <!-- справа сверху: кнопка питания — закрыть программу (вместо «свернуть / развернуть / закрыть»); поверх всех слоёв.

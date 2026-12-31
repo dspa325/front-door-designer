@@ -1,0 +1,107 @@
+﻿<UserControl x:Class="FrontDoorDesigner.Views.SwapPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- быстрая смена детали: карточки с картинками из модели; выбранная — в синей рамке, мягко мигает, пока SolidWorks перестраивает дверь -->
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="Shown" />
+        <Style x:Key="Card" TargetType="Button">
+            <Setter Property="Width" Value="107" />
+            <Setter Property="Height" Value="158" />
+            <Setter Property="Margin" Value="0,0,10.6,10" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Command" Value="{Binding PickCommand}" />
+            <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Border Margin="0,3,0,-3" CornerRadius="14" Background="#12000000" />
+                            <Border x:Name="Face" CornerRadius="14" Background="White" BorderThickness="2" BorderBrush="#00000000">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="100" />
+                                        <RowDefinition Height="*" />
+                                    </Grid.RowDefinitions>
+                                    <Image Source="{Binding Picture}" Margin="10,10,10,4" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
+                                    <Path x:Name="Empty" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Stroke="#B4B8BF" StrokeThickness="2"
+                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M22,2 A20,20 0 1 1 21.9,2 Z M8,36 L36,8" />
+                                    <StackPanel Grid.Row="1" Margin="4,2,4,0">
+                                        <TextBlock x:Name="Name1" Text="{Binding Title}" FontSize="13.5" FontWeight="SemiBold" Foreground="#23272E" TextAlignment="Center" />
+                                        <TextBlock Text="{Binding Subtitle}" FontSize="12" Foreground="#6B7079" TextAlignment="Center" Margin="0,1,0,0" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <DataTrigger Binding="{Binding HasPicture}" Value="False">
+                                <Setter TargetName="Empty" Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Face" Property="BorderBrush" Value="#8FBEFF" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Face" Property="BorderBrush" Value="#8FBEFF" />
+                            </Trigger>
+                            <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                <Setter TargetName="Face" Property="BorderBrush" Value="#1E7BFF" />
+                                <Setter TargetName="Name1" Property="Foreground" Value="#1463FF" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding IsWaiting}" Value="True">
+                                <DataTrigger.EnterActions>
+                                    <BeginStoryboard x:Name="Pulse">
+                                        <Storyboard RepeatBehavior="Forever" AutoReverse="True" Timeline.DesiredFrameRate="20">
+                                            <DoubleAnimation Storyboard.TargetName="Face" Storyboard.TargetProperty="Opacity" From="1" To="0.55" Duration="0:0:0.7" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </DataTrigger.EnterActions>
+                                <DataTrigger.ExitActions>
+                                    <StopStoryboard BeginStoryboardName="Pulse" />
+                                </DataTrigger.ExitActions>
+                            </DataTrigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Face" Property="Opacity" Value="0.55" />
+                                <Setter Property="Cursor" Value="Arrow" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+    <StackPanel>
+        <ItemsControl ItemsSource="{Binding LockGroups}" Focusable="False">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <StackPanel Margin="0,0,0,14">
+                        <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" Foreground="#23272E" Margin="2,0,0,10" />
+                        <ItemsControl ItemsSource="{Binding Cards}" Focusable="False">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Style="{StaticResource Card}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Text="{Binding SwapStatus}" FontSize="13" TextWrapping="Wrap" MinHeight="20" Margin="2,0,0,0">
+            <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                    <Setter Property="Foreground" Value="#6B7079" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding SwapFailed}" Value="True">
+                            <Setter Property="Foreground" Value="#B87400" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </TextBlock.Style>
+        </TextBlock>
+    </StackPanel>
+</UserControl>

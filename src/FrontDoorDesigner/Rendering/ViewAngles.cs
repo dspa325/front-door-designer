@@ -37,6 +37,15 @@ public static class ViewAngles
         return new System.Windows.Rect(cx - width / 2 * k, cy - (height - targetY) * k, width * k, height * k);
     }
 
+    /// <summary>Где на экране точка двери, когда дверь стоит прямо (поворот 0): камера в (targetX, targetY, distance) смотрит вдоль −Z.
+    /// Ближняя точка дальше от середины кадра — как в самой сцене.</summary>
+    public static System.Windows.Point FrontPoint(System.Windows.Media.Media3D.Point3D p, double distance, double targetX, double targetY, double fovH,
+                                                  double viewWidth, double viewHeight)
+    {
+        double k = viewWidth / 2 / ((distance - p.Z) * Math.Tan(fovH / 2 * Math.PI / 180));
+        return new System.Windows.Point(viewWidth / 2 + (p.X - targetX) * k, viewHeight / 2 - (p.Y - targetY) * k);
+    }
+
     /// <summary>Эталонная дверь главного экрана, м: по ней ставится камера.</summary>
     private const double ShowroomRefWidth = 1.0, ShowroomRefHeight = 2.1;
 
@@ -47,7 +56,7 @@ public static class ViewAngles
     {
         double tanH = Math.Tan(fovH / 2 * Math.PI / 180), tanV = tanH / aspect;
         double halfH = ShowroomRefHeight * 0.85, halfW = ShowroomRefWidth / 2 + 0.7;
-        return (Math.Max(halfH / tanV, halfW / tanH) + depth, ShowroomRefHeight * 0.56);
+        return (Math.Max(halfH / tanV, halfW / tanH) + depth, ShowroomRefHeight * 0.44);
     }
 
     /// <summary>Куда крутить камеру из угла from, чтобы прийти в угол to не дальше чем на пол-оборота:

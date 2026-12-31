@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Windows;
@@ -242,8 +243,12 @@ public partial class DoorViewport : UserControl
         {
             rotation.BeginAnimation(AxisAngleRotation3D.AngleProperty, null);
             rotation.Angle = to;
+            NotePose();
             return;
         }
+        int swingNumber = ++_swing;
+        _swinging = true;
+        NotePose();
         var swing = new System.Windows.Media.Animation.DoubleAnimation(to, new Duration(TimeSpan.FromMilliseconds(LeafSwingMs)))
         {
             EasingFunction = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseInOut },
@@ -258,6 +263,9 @@ public partial class DoorViewport : UserControl
             if (clock.Elapsed.TotalSeconds <= 1.8) return;
             CompositionTarget.Rendering -= Redraw;
             EndMotion();
+            if (swingNumber != _swing) return;   // пока полотно ехало, его повернули снова
+            _swinging = false;
+            NotePose();
         }
         CompositionTarget.Rendering += Redraw;
     }
@@ -278,8 +286,55 @@ public partial class DoorViewport : UserControl
         TurnTo(yaw, pitch, 1300);
     }
 
-    /// <summary>Шоурум: щелчок (без перетаскивания) по двери.</summary>
-    public event EventHandler? DoorClicked;
+    /// <summary>Шоурум: щелчок (без перетаскивания) по двери — имя детали, в которую попали; мимо двери — null.</summary>
+    public event Action<string?>? PartClicked;
+
+    /// <summary>Дверь стоит прямо, закрыта и не движется: к её деталям можно подвести линии (<see cref="FrontPoint"/>).</summary>
+    public bool IsFront => _scene is not null && _turnClock is null && !_swinging && !IsDoorOpen && !(_orbiting && _moved) &&
+                           Math.Abs(Math.IEEERemainder(_yaw, 360)) < 0.5;
+
+    /// <summary>Дверь повернули, открыли, закрыли или она встала на место.</summary>
+    public event EventHandler? PoseChanged;
+
+    private bool _swinging, _wasFront;
+
+    private void NotePose()
+    {
+        if (_wasFront == IsFront) return;
+        _wasFront = IsFront;
+        PoseChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Где на экране точка двери (м, оси сцены), когда дверь стоит прямо.</summary>
+    public Point FrontPoint(Point3D p) =>
+        ViewAngles.FrontPoint(p, _distance, _target.X, _target.Y, Camera.FieldOfView, ActualWidth, ActualHeight);
+
+    /// <summary>Повернуть дверь прямо, если её крутили.</summary>
+    public void TurnFront()
+    {
+        if (_scene is null || _turnClock is not null || Math.Abs(Math.IEEERemainder(_yaw, 360)) < 0.5) return;
+        var (yaw, pitch) = ViewAngles.For(View);
+        TurnTo(ViewAngles.TurnTarget(_yaw, yaw), pitch, 600);
+    }
+
+    /// <summary>Плавно приблизить дверь (scale) и сдвинуть её влево на shift пикселей; 1 и 0 — обычный вид.</summary>
+    public void ZoomTo(double scale, double shift, double ms = 480)
+    {
+        if (!IsLoaded || ms <= 0)
+        {
+            BeginAnimation(ShowroomScaleProperty, null);
+            BeginAnimation(ShowroomShiftProperty, null);
+            (ShowroomScale, ShowroomShift) = (scale, shift);
+            return;
+        }
+        var ease = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseInOut };
+        var time = new Duration(TimeSpan.FromMilliseconds(ms));
+        BeginMotion();
+        var move = new System.Windows.Media.Animation.DoubleAnimation(shift, time) { EasingFunction = ease };
+        move.Completed += (_, _) => EndMotion();
+        BeginAnimation(ShowroomScaleProperty, new System.Windows.Media.Animation.DoubleAnimation(scale, time) { EasingFunction = ease });
+        BeginAnimation(ShowroomShiftProperty, move);
+    }
 
     /// <summary>Шоурум: где дверь на экране при виде в лоб — к ней привязаны кнопки главного экрана.</summary>
     public Rect DoorBounds { get; private set; } = Rect.Empty;
@@ -366,10 +421,12 @@ public partial class DoorViewport : UserControl
         CompositionTarget.Rendering -= OnTurnFrame;
         _turnClock = null;
         EndMotion();
+        NotePose();
         LogFrames();
     }
 
     private const double LeafSwingMs = 1600, SideTurnMs = 1100;
+    private int _swing;
     // номер текущего разворота: новый разворот отменяет недоделанные шаги прежнего
     private int _sideTurn;
 
@@ -576,6 +633,7 @@ public partial class DoorViewport : UserControl
         Camera.LookDirection = rig.Target - rig.Position;
         Camera.UpDirection = new Vector3D(0, 1, 0);
         Overlay.InvalidateVisual();
+        NotePose();
     }
 
     private Func<Point3D, Point?>? CreateProjector()
@@ -657,17 +715,18 @@ public partial class DoorViewport : UserControl
         if (!click) return;
         if (Backdrop == SceneBackdrop.Showroom)
         {
-            if (IsDoorAt(e.GetPosition(View3D))) DoorClicked?.Invoke(this, EventArgs.Empty);
+            PartClicked?.Invoke(PartAt(e.GetPosition(View3D)));
             return;
         }
         SelectAt(e.GetPosition(View3D));
     }
 
-    // попали в саму дверь (не в пол, тень или отражение)
-    private bool IsDoorAt(Point point) =>
+    // деталь двери под мышью (пол, тень и отражение — не дверь)
+    private string? PartAt(Point point) =>
         _scene is not null &&
-        VisualTreeHelper.HitTest(View3D, point) is RayMeshGeometry3DHitTestResult { ModelHit: GeometryModel3D model } &&
-        (_scene.MeshNames.ContainsKey(model) || _scene.Lookup.ContainsKey(model));
+        VisualTreeHelper.HitTest(View3D, point) is RayMeshGeometry3DHitTestResult { ModelHit: GeometryModel3D model }
+            ? _scene.MeshNames.GetValueOrDefault(model) ?? (_scene.Lookup.TryGetValue(model, out var part) ? part.Key : null)
+            : null;
 
     private void SelectAt(Point point)
     {

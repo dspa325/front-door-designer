@@ -1,8 +1,13 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
+using FrontDoorDesigner.Localization;
+using FrontDoorDesigner.Model;
+using FrontDoorDesigner.Rendering;
 
 namespace FrontDoorDesigner.Views;
 
@@ -24,8 +29,16 @@ public partial class HomeView : UserControl
         Stage.DoorBoundsChanged += (_, _) => PlaceViewSwitch();
         SizeChanged += (_, _) => ScaleUi();
         Stage.SceneReady += OnSceneReady;
-        // дверь пришла из SolidWorks — видно всё; дальше по мыши: стрелки — пока мышь в окне, кнопки двери — пока мышь
-        // на двери или на них самих. Опрос курсора: события мыши WPF не приходят над заголовком (WindowChrome) и за краем окна
+        Stage.PoseChanged += (_, _) => RefreshSection(animate: true);
+        Stage.PartClicked += OnPartClicked;
+        Dock.Picked += section => Pick(section == _section ? HomeSection.Overview : section);
+        Dock.Pointed += Callouts.Light;
+        Callouts.Picked += Pick;
+        Callouts.Pointed += section => { Callouts.Light(section); Dock.Light(section); };
+        Strings.Instance.PropertyChanged += (_, _) => RefreshLater();
+        // Esc — из раздела к общему виду
+        Loaded += (_, _) => { if (Window.GetWindow(this) is { } window) { window.PreviewKeyDown -= OnWindowKey; window.PreviewKeyDown += OnWindowKey; } };
+        // дверь пришла из SolidWorks — видно всё; дальше стрелки — пока мышь в окне. Опрос курсора: события мыши WPF не приходят над заголовком (WindowChrome) и за краем окна
         _hover = new DispatcherTimer(TimeSpan.FromMilliseconds(120), DispatcherPriority.Background, (_, _) => TrackMouse(), Dispatcher);
         // надпись загрузки: эмблема и каждая буква картинки — своя фигура со своим цветом
         var logo = new System.Windows.Media.Imaging.BitmapImage(new Uri("pack://application:,,,/Assets/solidworks.png"));
@@ -85,7 +98,7 @@ public partial class HomeView : UserControl
                 new System.Windows.Media.Animation.ColorAnimation(target, new Duration(TimeSpan.FromMilliseconds(target == LetterOn ? 650 : 750))) { EasingFunction = LetterEase });
         }
     }
-    private bool? _arrowsShown, _iconsShown;
+    private bool? _arrowsShown;
     // где была мышь, когда дверь появилась: пока она там же — видно всё (после запуска ещё не двигали)
     private CursorPoint? _introCursor;
 
@@ -99,7 +112,6 @@ public partial class HomeView : UserControl
         // кнопки размера прячутся, пока размер ещё держится: отпустить
         if (!show && _sizeHeld) CommitSize();
         ShowArrows(show);
-        ShowDoorTools(show);
     }
 
     private void TrackMouse()
@@ -112,45 +124,110 @@ public partial class HomeView : UserControl
         }
         _introCursor = null;
         var p = PointFromScreen(new Point(cursor.X, cursor.Y));
-        bool inWindow = p.X >= 0 && p.Y >= 0 && p.X <= ActualWidth && p.Y <= ActualHeight;
-        bool onDoor = inWindow && DoorZone().Contains(p);
-        ShowArrows(inWindow);
-        ShowDoorTools(onDoor);
+        ShowArrows(p.X >= 0 && p.Y >= 0 && p.X <= ActualWidth && p.Y <= ActualHeight);
     }
 
-    // дверь на экране и кнопки при ней — одна зона, чтобы мышь доходила от двери до кнопок, не гася их
-    private Rect DoorZone()
-    {
-        var door = Stage.DoorBounds;
-        if (door.IsEmpty) return Rect.Empty;
-        var zone = Rect.Union(door, OnScreen(WidthBar));
-        zone.Union(OnScreen(HeightBar));
-        zone.Union(OnScreen(MdfBar));
-        zone.Inflate(16 * UiK, 16 * UiK);
-        return zone;
-    }
-
-    // где элемент интерфейса на экране (с учётом масштаба слоя Ui)
-    private Rect OnScreen(FrameworkElement element) =>
-        element.TransformToAncestor(this).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
-
-    // стрелки — с боков к двери
+    // стрелки — с боков к двери; дверь приближена (замки) — на их месте карточки
     private void ShowArrows(bool show)
     {
+        show &= !IsZoomed;
         if (_arrowsShown == show) return;
         _arrowsShown = show;
         Appear(PrevButton, show, -16, 0, 0);
         Appear(NextButton, show, 16, 0, 0);
     }
 
-    // кнопки при двери: ширина поднимается снизу, высота выезжает слева
-    private void ShowDoorTools(bool show)
+    // ── разделы нижнего ряда ─────────────────────────────────────────────────────────────
+
+    private HomeSection _section = HomeSection.Overview;
+
+    /// <summary>Выбранный раздел; Overview — общий вид.</summary>
+    public HomeSection Section => _section;
+
+    // замки мелкие: дверь подъезжает ближе и сдвигается, справа — карточки
+    private bool IsZoomed => _section == HomeSection.Locks;
+
+    public void Pick(HomeSection section)
     {
-        if (_iconsShown == show) return;
-        _iconsShown = show;
-        Appear(WidthBar, show, 0, 12, 40);
-        Appear(HeightBar, show, -12, 0, 80);
-        Appear(MdfBar, show, 12, 0, 120);
+        if (_section == section) return;
+        CommitSize();
+        _section = section;
+        Dock.Select(section);
+        if (section != HomeSection.Overview) Stage.TurnFront();   // линии — только к двери, стоящей прямо
+        ZoomStage(animate: true);
+        TopLight.BeginAnimation(OpacityProperty, new DoubleAnimation(IsZoomed ? 1 : 0, TimeSpan.FromMilliseconds(480)));
+        ShowArrows(true);
+        RefreshSection(animate: true);
+    }
+
+    private const double PanelInset = 500, LabelInset = 230, LockZoom = 1.5;   // px слоя Ui: карточки справа, подписи со стороны замка
+
+    private void ZoomStage(bool animate)
+    {
+        bool lockLeft = (DataContext as ViewModels.MainViewModel)?.Parts.LockOnLeft != false;
+        // дверь — посередине места между подписями и карточками
+        double shift = (PanelInset + (lockLeft ? -LabelInset : LabelInset)) / 2 * UiK;
+        Stage.ZoomTo(IsZoomed ? LockZoom : 1, IsZoomed ? shift : 0, animate ? 480 : 0);
+    }
+
+    // щелчок по двери: из общего вида — раздел этой детали; мимо двери и по самому полотну — назад к общему виду
+    private void OnPartClicked(string? part)
+    {
+        var section = HomeCallouts.SectionOf(part);
+        if (_section != HomeSection.Overview && (section == _section || section is HomeSection.Mdf or HomeSection.Leaf or HomeSection.Frame)) section = HomeSection.Overview;
+        Pick(section);
+    }
+
+    private void OnSizeText(object sender, MouseButtonEventArgs e) => Pick(HomeSection.Size);
+    private void OnSizeTextEnter(object sender, MouseEventArgs e) => Dock.Light(HomeSection.Size);
+    private void OnSizeTextLeave(object sender, MouseEventArgs e) => Dock.Light(null);
+
+    private void OnWindowKey(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape || !IsVisible || _section == HomeSection.Overview) return;
+        e.Handled = true;
+        Pick(HomeSection.Overview);
+    }
+
+    // несколько свойств подряд (дверь перечитана) — одна перерисовка
+    private bool _refreshQueued;
+
+    private void RefreshLater()
+    {
+        if (_refreshQueued) return;
+        _refreshQueued = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => { _refreshQueued = false; RefreshSection(animate: false); });
+    }
+
+    // подписи, контуры и кнопки выбранного раздела; дверь повёрнута, открыта или едет — линий нет
+    private void RefreshSection(bool animate)
+    {
+        bool shown = Stage.Visibility == Visibility.Visible, front = shown && Stage.IsFront;
+        Callouts.Visibility = front ? Visibility.Visible : Visibility.Hidden;
+        if (DataContext is not ViewModels.MainViewModel vm) return;
+        if (front)
+        {
+            var facts = new HomeFacts(vm.ExternalName, vm.OuterMdfMm, vm.InnerMdfMm, vm.HasLeafTotal ? vm.LeafTotalMm : null, vm.Leaf?.MetalMm, vm.LeafWarns,
+                                      vm.LeafDetail);
+            Callouts.Show(vm.ShownParts, HomeCallouts.For(_section, vm.ShownParts, facts, Strings.Instance), HomeCallouts.OutlinesOf(_section), _section, animate);
+        }
+        Tool(SizeText, front && _section == HomeSection.Overview, 0, 0);
+        Tool(WidthBar, front && _section == HomeSection.Size, 0, 12);
+        Tool(HeightBar, front && _section == HomeSection.Size, -12, 0);
+        Tool(OuterMdfBar, front && _section == HomeSection.Mdf && vm.Parts[DoorPart.OuterMdf] is not null, 12, 0);
+        Tool(InnerMdfBar, front && _section == HomeSection.Mdf && vm.Parts[DoorPart.InnerMdf] is not null, 12, 0);
+        Tool(Swap, shown && _section == HomeSection.Locks, 24, 0);
+        PlaceViewSwitch();
+    }
+
+    private readonly Dictionary<UIElement, bool> _tools = new();
+
+    private void Tool(UIElement element, bool show, double fromX, double fromY)
+    {
+        if (_tools.GetValueOrDefault(element) == show) return;
+        _tools[element] = show;
+        if (!show && _sizeHeld) CommitSize();
+        Appear(element, show, fromX, fromY, 60);
     }
 
     // накладки МДФ: «+ / −» — соседний лист ряда; в SolidWorks уходит так же, как размер двери, — когда мышь ушла с кнопок
@@ -227,12 +304,11 @@ public partial class HomeView : UserControl
         double k = Math.Max(1, Math.Min(ActualHeight / BaseHeight, ActualWidth / BaseMinWidth));
         if (Math.Abs(k - UiScale.ScaleX) < 0.001) return;
         UiScale.ScaleX = UiScale.ScaleY = k;
+        if (IsZoomed) ZoomStage(animate: false);
         PlaceViewSwitch();
     }
 
-    // от двери до стрелки
-    private const double ArrowGap = 190;
-    private const double HeightGap = 40;   // зазор между кнопками высоты и дверью
+    private const double DockHeight = 108;
 
     private static void Appear(UIElement element, bool show, double fromX, double fromY, int delayMs)
     {
@@ -246,23 +322,34 @@ public partial class HomeView : UserControl
         move.BeginAnimation(System.Windows.Media.TranslateTransform.YProperty, new DoubleAnimation(show ? 0 : fromY, duration) { BeginTime = begin, EasingFunction = ease });
     }
 
-    // кнопки размера и стрелки — у двери, по её рамке на экране
+    // линии, кнопки размера и стрелки — у двери, по её рамке на экране
     private void PlaceViewSwitch()
     {
         var screen = Stage.DoorBounds;
-        if (screen.IsEmpty) return;
+        if (screen.IsEmpty || ActualWidth <= 0) return;
         // дальше всё в пикселях слоя Ui
-        double k = UiK;
+        double k = UiK, width = ActualWidth / k, height = ActualHeight / k;
         var door = new Rect(screen.X / k, screen.Y / k, screen.Width / k, screen.Height / k);
-        // ширина — по центру под дверью, высота — слева от двери на середине её высоты
-        WidthBar.Margin = new Thickness(door.Left + door.Width / 2 - WidthBar.Width / 2, door.Bottom + 34, 0, 0);
-        HeightBar.Margin = new Thickness(door.Left - HeightGap - HeightBar.Width, door.Top + door.Height / 2 - HeightBar.ActualHeight / 2, 0, 0);
-        // толщина полотна (листы МДФ) — справа от двери, зеркально высоте
-        MdfBar.Margin = new Thickness(door.Right + HeightGap, door.Top + door.Height / 2 - MdfBar.ActualHeight / 2, 0, 0);
-        // стрелки — по бокам двери, на середине её высоты
-        double middle = door.Top + door.Height / 2 - PrevButton.Height / 2;
-        PrevButton.Margin = new Thickness(door.Left - ArrowGap - PrevButton.Width, middle, 0, 0);
-        NextButton.Margin = new Thickness(door.Right + ArrowGap, middle, 0, 0);
+        if (Callouts.Visibility == Visibility.Visible)
+            Callouts.Place(p => { var at = Stage.FrontPoint(p); return new Point(at.X / k, at.Y / k); }, door,
+                           new Rect(12, 104, width - (IsZoomed ? PanelInset : 0) - 24, Math.Max(200, Math.Min(height - DockHeight - 60, door.Bottom - 12) - 104)));
+        // «Розміри»: ширина — под своей линией, высота — слева от своей, на середине двери
+        WidthBar.Margin = new Thickness(door.Left + door.Width / 2 - WidthBar.Width / 2, door.Bottom + CalloutLayer.WidthLineGap + 4, 0, 0);
+        HeightBar.Margin = new Thickness(door.Left - CalloutLayer.HeightLineGap - 14 - HeightBar.Width, door.Top + door.Height / 2 - 52, 0, 0);
+        SizeText.Margin = new Thickness(door.Left + door.Width / 2 - SizeText.Width / 2, door.Bottom + 12, 0, 0);
+        // «МДФ»: «− / +» — справа от подписи своей накладки
+        BesideLabel(OuterMdfBar, DoorPart.OuterMdf);
+        BesideLabel(InnerMdfBar, DoorPart.InnerMdf);
+        // стрелки — у краёв окна, за подписями, на середине высоты двери
+        double middle = door.Top + door.Height / 2 - PrevButton.Height / 2, side = Math.Max(12, width * 0.03);
+        PrevButton.Margin = new Thickness(side, middle, 0, 0);
+        NextButton.Margin = new Thickness(width - side - NextButton.Width, middle, 0, 0);
+    }
+
+    private void BesideLabel(FrameworkElement bar, DoorPart part)
+    {
+        if (Callouts.LabelOf(part) is not { } label) return;
+        bar.Margin = new Thickness(DoorParts.IsLockSide(part) == Callouts.LockOnLeft ? label.Left - 88 : label.Right + 8, label.Top + label.Height / 2 - 20, 0, 0);
     }
 
     // нет модели из SolidWorks — вместо двери индикатор загрузки (процедурную дверь не подставляем); есть — дверь и все кнопки
@@ -272,7 +359,8 @@ public partial class HomeView : UserControl
         // при смене типа — кольцо, пока не построена сцена нового типа (иначе под новой подписью стояла прежняя дверь)
         bool has = (DataContext as ViewModels.MainViewModel)?.ExternalModel is not null && Stage.HasScene && !_awaitNewType;
         var shown = has ? Visibility.Visible : Visibility.Hidden;
-        Stage.Visibility = WidthBar.Visibility = HeightBar.Visibility = MdfBar.Visibility = shown;
+        Stage.Visibility = Dock.Visibility = Floor.Visibility = Swap.Visibility = shown;
+        SizeText.Visibility = WidthBar.Visibility = HeightBar.Visibility = OuterMdfBar.Visibility = InnerMdfBar.Visibility = shown;
         Loading.Visibility = has ? Visibility.Hidden : Visibility.Visible;
         TopBar.Visibility = shown;   // замок, название типа и индикатор связи — только вместе с дверью
         LockButton.Visibility = has && !Stage.HasLeaf ? Visibility.Hidden : Visibility.Visible;   // рама без полотна — открывать нечего
@@ -281,6 +369,7 @@ public partial class HomeView : UserControl
         // дверь появилась — видно всё, пока мышь не сдвинули; нет двери — всё спрятано
         if (has && GetCursorPos(out var cursor)) _introCursor = cursor;
         ShowControls(has && IsVisible);
+        RefreshSection(animate: false);
     }
 
     // другой тип стрелкой: «>» — дверь заходит справа, «<» — слева
@@ -310,6 +399,7 @@ public partial class HomeView : UserControl
     private void OnModelChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName == "ExternalModel") ShowModelState();
+        if (e.PropertyName is "ShownParts" or "Config" or "LeafWarns" or "LeafTotalMm" or "HasLeafTotal" or "ExternalName") RefreshLater();
         if (e.PropertyName == "IsTypeSwitching")
         {
             bool switching = (DataContext as ViewModels.MainViewModel)?.IsTypeSwitching == true;

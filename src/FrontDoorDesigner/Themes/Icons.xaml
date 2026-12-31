@@ -10,4 +10,26 @@
     <!-- кнопка питания (главный экран, закрыть программу): дуга с чертой, без круга -->
     <StreamGeometry x:Key="I.Power">M6.86 6.87A8 8 0 1 0 17.14 6.87M12 3V12</StreamGeometry>
 
+    <!-- нижний ряд главного экрана (31.12.2026): основная линия и тонкие детали, рисует SectionIcon -->
+    <StreamGeometry x:Key="I.Section.Frame">M4,21.5V2.5H20V21.5H16.8V5.7H7.2V21.5ZM7.2,21.5H16.8</StreamGeometry>
+    <StreamGeometry x:Key="I.Section.Frame.Details">M4,2.5L7.2,5.7M20,2.5L16.8,5.7M9.4,21.5V7.9H14.6V21.5M7.2,19.6H9.4M14.6,19.6H16.8</StreamGeometry>
+    <StreamGeometry x:Key="I.Section.Leaf">M5,2.5H19V21.5H5Z</StreamGeometry>
+    <StreamGeometry x:Key="I.Section.Leaf.Details">M7.4,4.9H16.6V19.1H7.4ZM7.4,9.6H16.6M7.4,14.4H16.6M7.4,4.9L16.6,9.6M16.6,9.6L7.4,14.4M7.4,14.4L16.6,19.1</StreamGeometry>
+    <StreamGeometry x:Key="I.Section.Mdf">M7,2.5H20.5V18.5H7ZM3.5,5.5V21.5H17</StreamGeometry>
+    <StreamGeometry x:Key="I.Section.Mdf.Details">M7,8.6L13.75,5.2L20.5,8.6M7,12.2L13.75,8.8L20.5,12.2M7,15.8L13.75,12.4L20.5,15.8M5.2,4V20H18.8</StreamGeometry>
+    <StreamGeometry x:Key="I.Section.Locks">M14.5,2H17.5V22H14.5ZM14.5,5H5.5V19H14.5M17.5,7H21.5M17.5,10H21.5M17.5,13H21.5</StreamGeometry>
+    <StreamGeometry x:Key="I.Section.Locks.Details">M10,8.4A1.8,1.8 0 0 1 10.9,11.8L11.4,14.8H8.6L9.1,11.8A1.8,1.8 0 0 1 10,8.4ZM16,3.9V4M16,20V20.1M7.3,7V7.1M7.3,16.9V17M12.7,16.9V17</StreamGeometry>
+    <StreamGeometry x:Key="I.Section.Armor">M12,2.2C14.4,3.9 17.2,4.8 20.3,5V11.4C20.3,16.4 16.9,20 12,21.8C7.1,20 3.7,16.4 3.7,11.4V5C6.8,4.8 9.6,3.9 12,2.2Z</StreamGeometry>
+    <StreamGeometry x:Key="I.Section.Armor.Details">M12,6.6A5,5 0 1 1 11.99,6.6ZM12,9.2A1.5,1.5 0 0 1 12.8,12V14H11.2V12A1.5,1.5 0 0 1 12,9.2Z</StreamGeometry>
+    <StreamGeometry x:Key="I.Section.Handle">M10,6.3V4.5H3V11.5H10V9.7M6.5,6.3H20A1.7,1.7 0 0 1 20,9.7H6.5A1.7,1.7 0 0 1 6.5,6.3Z</StreamGeometry>
+    <StreamGeometry x:Key="I.Section.Handle.Details">M6.5,14.5A3.2,3.2 0 1 1 6.49,14.5ZM6.5,16.2V19.2M6.5,8V8.1M12.5,17.7H20.5M12.5,15.6V19.8M20.5,15.6V19.8</StreamGeometry>
+    <StreamGeometry x:Key="I.Section.Hinges">M9.8,2.5H14.2V21.5H9.8ZM9.8,4.5H3V19.5H9.8M14.2,4.5H21V19.5H14.2</StreamGeometry>
+    <StreamGeometry x:Key="I.Section.Hinges.Details">M9.8,8.8H14.2M9.8,15.2H14.2M6.4,6.9A.8,.8 0 1 1 6.39,6.9ZM6.4,11.2A.8,.8 0 1 1 6.39,11.2ZM6.4,15.5A.8,.8 0 1 1 6.39,15.5ZM17.6,6.9A.8,.8 0 1 1 17.59,6.9ZM17.6,11.2A.8,.8 0 1 1 17.59,11.2ZM17.6,15.5A.8,.8 0 1 1 17.59,15.5Z</StreamGeometry>
+    <StreamGeometry x:Key="I.Section.Trim">M3,21.5V2.5H21V21.5H17V6.5H7V21.5Z</StreamGeometry>
+    <StreamGeometry x:Key="I.Section.Trim.Details">M3,2.5L7,6.5M21,2.5L17,6.5M5,21.5V4.5M19,21.5V4.5M5,4.5H19M9.2,21.5V8.7H14.8V21.5</StreamGeometry>
+    <StreamGeometry x:Key="I.Section.Size">M3,2.5H14V17.5H3Z</StreamGeometry>
+    <StreamGeometry x:Key="I.Section.Size.Details">M11.4,10.2V10.3M3,21.2H14M4.8,19.7L3,21.2L4.8,22.7M12.2,19.7L14,21.2L12.2,22.7M19,2.5V17.5M17.5,4.3L19,2.5L20.5,4.3M17.5,15.7L19,17.5L20.5,15.7</StreamGeometry>
+    <StreamGeometry x:Key="I.Section.Drawing">M14.5,2.5H4.5V21.5H11.5M14.5,2.5L19.5,7.5V12.8M14.5,2.5V7.5H19.5M15,18.2H22M19.4,15.6L22,18.2L19.4,20.8</StreamGeometry>
+    <StreamGeometry x:Key="I.Section.Drawing.Details">M7.4,10H12V18H7.4ZM7.4,8H12M7.4,7.4V8.6M12,7.4V8.6M14.6,10H17M14.6,12.2H17</StreamGeometry>
+
 </ResourceDictionary>
