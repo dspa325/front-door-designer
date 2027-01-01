@@ -76,7 +76,7 @@ public sealed record CutCondition(IReadOnlyList<CutClause> Clauses)
 
 /// <summary>Образец выреза из «Бібліотека отворів». Все правила лежат в свойствах файла образца, поэтому новый замок или
 /// накладка — это новый файл в библиотеке, а не правка кода:
-/// «Деталь» — файл детали, куда вырез ставится; «Умова» — когда нужен (<see cref="CutCondition"/>);
+/// «Деталь» — файл детали, куда вырез ставится (несколько — через «;»); «Умова» — когда нужен (<see cref="CutCondition"/>);
 /// «Місце» — после какого элемента дерева (пусто — в конец); «Площина» — на что ставится: имя плоскости или «грань +X»;
 /// «Прив'язки» — плоскости детали через «;»; «Формула 01…» — уравнения положения и числа.</summary>
 public sealed record CutSample(string Path, string Part, CutCondition When, string After, string Placement,
@@ -87,14 +87,18 @@ public sealed record CutSample(string Path, string Part, CutCondition When, stri
     public string Name => System.IO.Path.GetFileNameWithoutExtension(Path);
 
     /// <summary>Образец по свойствам файла; null — это не образец с правилами (старые файлы библиотеки не трогаются).</summary>
-    public static CutSample? From(string path, IReadOnlyDictionary<string, string> properties)
+    public static CutSample? From(string path, IReadOnlyDictionary<string, string> properties) => AllFrom(path, properties).FirstOrDefault();
+
+    /// <summary>Один образец на несколько деталей (стойки 3 ПК 100 и 120): для каждой детали — своя запись с теми же правилами.</summary>
+    public static IReadOnlyList<CutSample> AllFrom(string path, IReadOnlyDictionary<string, string> properties)
     {
         string Get(string key) => properties.TryGetValue(key, out var v) ? v.Trim() : "";
-        if (Get(PartKey) is not { Length: > 0 } part || CutCondition.Parse(Get(WhenKey)) is not { } when) return null;
+        var parts = Get(PartKey).Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (parts.Length == 0 || CutCondition.Parse(Get(WhenKey)) is not { } when) return Array.Empty<CutSample>();
         var formulas = properties.Where(p => p.Key.StartsWith(FormulaKey, StringComparison.Ordinal) && p.Value.Contains('='))
                                  .OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => p.Value.Trim()).ToList();
         var references = Get(ReferencesKey).Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        return new CutSample(path, part, when, Get(AfterKey), Get(PlacementKey), references, formulas);
+        return parts.Select(part => new CutSample(path, part, when, Get(AfterKey), Get(PlacementKey), references, formulas)).ToList();
     }
 
     private static readonly string[][] SamePlanes = { new[] { "Спереди", "Спереду", "Front Plane" }, new[] { "Сверху", "Зверху", "Top Plane" }, new[] { "Справа", "Праворуч", "Right Plane" } };

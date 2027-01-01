@@ -30,6 +30,19 @@ public class CutSampleTests
     }
 
     [Fact]
+    public void One_sample_may_serve_several_parts()
+    {
+        var all = CutSample.AllFrom(@"D:\Б\Виріз під замок-252-стійка-3-ПК.SLDLFP", new Dictionary<string, string>
+        {
+            ["Деталь"] = "Стійка-замкова-3-ПК-100-мм.SLDPRT; Стійка-замкова-3-ПК-120-мм.SLDPRT", ["Умова"] = "Осн = 252", ["Площина"] = "грань +X",
+            ["Прив'язки"] = "Спереди; Низ стійки", ["Формула 01"] = "\"X@Е\" = \"Глибина@Керування замками\"",
+        });
+        Assert.Equal(new[] { "Стійка-замкова-3-ПК-100-мм.SLDPRT", "Стійка-замкова-3-ПК-120-мм.SLDPRT" }, all.Select(s => s.Part));
+        Assert.All(all, s => Assert.Equal(new[] { "X@Е" }, s.Targets));
+        Assert.All(all, s => Assert.Equal(new[] { "Спереди", "Низ стійки" }, s.References));
+    }
+
+    [Fact]
     public void File_without_rules_is_not_a_sample() =>
         Assert.Null(CutSample.From(@"D:\Б\старий.SLDLFP", new Dictionary<string, string> { ["Формула 01"] = "\"X@Е\" = 1" }));
 

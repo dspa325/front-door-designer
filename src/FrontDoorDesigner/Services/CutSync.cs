@@ -27,7 +27,9 @@ public sealed class CutSync
     private static readonly string[] NumberSketches = { "Керування замками", "Керування накладками", "Керування лиштвою" };
     // Обшивка 3 ПК одна на двери 3 ПК 100 и 120, и вести её номера уравнением «Дизайнера» SolidWorks не даёт (31.12.2026).
     // Номера замков и накладки она берёт перед сравнением у внутренней накладки МДФ — туда они доходят уравнениями.
-    private const string FollowingLeaf = "Полотно-3-ПК.SLDPRT", NumberSource = "Внутрішня.SLDPRT";
+    // Так же получают номера замков замковые стойки 3 ПК (01.01.2027).
+    private static readonly string[] FollowingParts = { "Полотно-3-ПК.SLDPRT", "Стійка-замкова-3-ПК-100-мм.SLDPRT", "Стійка-замкова-3-ПК-120-мм.SLDPRT" };
+    private const string NumberSource = "Внутрішня.SLDPRT";
     private static readonly string[] FollowedNumbers = { "Осн", "Доп", "Накладка" };
     // swDocPART = 1; swOpenDocOptions: 1 — без вопросов, 2 — только чтение; swFmLibraryFeature = 69
     private const int PartDocument = 1, SilentReadOnly = 3, LibraryFeatureId = 69;
@@ -76,7 +78,7 @@ public sealed class CutSync
                 _known[file.FullName] = known = new Known(file.LastWriteTimeUtc, file.Length, read);
                 fresh = true;
             }
-            if (CutSample.From(file.FullName, known.Properties) is { } sample) result.Add(sample);
+            result.AddRange(CutSample.AllFrom(file.FullName, known.Properties));
         }
         if (fresh) SaveCache(_known);
         return result;
@@ -176,7 +178,8 @@ public sealed class CutSync
         {
             top.EditRebuild3();
             Lap("перестроение двери");
-            if (Shown(FollowingLeaf) is { } follower && Shown(NumberSource) is { } source) Follow(follower, source, problems);
+            foreach (string file in FollowingParts)
+                if (Shown(file) is { } follower && Shown(NumberSource) is { } source) Follow(follower, source, Path.GetFileNameWithoutExtension(file), problems);
             bool changed = false;
             foreach (var group in samples.GroupBy(s => s.Part, StringComparer.OrdinalIgnoreCase))
             {
@@ -210,15 +213,15 @@ public sealed class CutSync
     private static Dimension? NumberOf(ModelDoc2 part, string key) =>
         NumberSketches.Select(sketch => (object)part.Parameter($"{key}@{sketch}") as Dimension).FirstOrDefault(d => d is not null);
 
-    /// <summary>Переписать в обшивку номера, которые уже дошли до накладки МДФ. Вырезы от них зависят только через правила образцов.</summary>
-    private static void Follow(Component2 leaf, Component2 source, List<string> problems)
+    /// <summary>Переписать в деталь 3 ПК номера, которые уже дошли до накладки МДФ. Вырезы от них зависят только через правила образцов.</summary>
+    private static void Follow(Component2 follower, Component2 source, string title, List<string> problems)
     {
-        if ((object)leaf.GetModelDoc2() is not ModelDoc2 to || (object)source.GetModelDoc2() is not ModelDoc2 from) return;   // незагруженную деталь назовёт сравнение
+        if ((object)follower.GetModelDoc2() is not ModelDoc2 to || (object)source.GetModelDoc2() is not ModelDoc2 from) return;   // незагруженную деталь назовёт сравнение
         foreach (string key in FollowedNumbers)
         {
             if (NumberOf(from, key) is not { } wanted || NumberOf(to, key) is not { } own || Math.Abs(wanted.SystemValue - own.SystemValue) < 1e-7) continue;
             own.SetSystemValue3(wanted.SystemValue, AllConfigurations, null);
-            if (Math.Abs(wanted.SystemValue - own.SystemValue) >= 1e-7) problems.Add($"{Path.GetFileNameWithoutExtension(FollowingLeaf)}: номер «{key}» не записан");
+            if (Math.Abs(wanted.SystemValue - own.SystemValue) >= 1e-7) problems.Add($"{title}: номер «{key}» не записан");
         }
     }
 
